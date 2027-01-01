@@ -115,3 +115,18 @@ The checker verifies site locations and arities, case coverage, argument and
 default wiring, zero returns and fallback calls. It fails closed on finite
 domain claims or transforms that obscure the expected switch shape. It cannot
 certify the decoded function bodies or prove which cases are reachable.
+
+### Whole-program audit
+
+```sh
+python -m deity_informant_zcode.audit story.z5 out/dispatch-audit.json --z "$Z_PLUGIN"
+```
+
+This runs the decoder's fixed-point analysis twice with closure checking.
+The strict analysis disables optional assumptions. The conditional analysis
+requests dependencies on the decoder's default assumptions. Each site is
+identified by routine address, instruction address and operation ordinal.
+A null target set is unknown. An empty list is a known empty set of callees.
+The memory section records inferred ends and separation obligations across
+the module. It does not establish that every reported operation can affect
+each call. Neither report supplies constraints to recovery.
