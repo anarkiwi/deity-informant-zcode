@@ -25,13 +25,19 @@ def inspect(path, tools, plain, decoder):
         row["status"] = "recover"
         program = recover(tools, module, path.read_bytes())
         metadata = program.metadata
+        dispatch = metadata["dispatch"]
         row.update(
+            dispatches=len(dispatch["sites"]),
+            residual_sites=sum(
+                dispatch["routes"][site["route"]]["residual"]
+                for site in dispatch["sites"]
+            ),
             frame_calls=sum(
                 program.mlir.count("callee = @vm_" + name + "}") for name in names
             ),
             version=metadata["layout"]["version"],
             sha256=metadata["sha256"],
-            routines=len(metadata["functions"]),
+            routines=len(metadata["functions"]) - len(dispatch["routes"]),
             poison=metadata["poison"],
             loads=program.mlir.count('"memref.load"'),
             stores=program.mlir.count('"memref.store"'),
@@ -80,7 +86,7 @@ def main():
         ["mlir-opt"], major=22, directory=args.llvm, plugins=[args.z]
     )
     plain = Toolchain.resolve(["mlir-opt", "clang"], major=22, directory=args.llvm)
-    fields = "story status version sha256 routines poison loads stores frame_ops frame_calls lines warnings error".split()
+    fields = "story status version sha256 routines poison loads stores frame_ops frame_calls dispatches residual_sites lines warnings error".split()
     failed = 0
     with (
         args.output.open("x", encoding="utf8", newline="") as stream,

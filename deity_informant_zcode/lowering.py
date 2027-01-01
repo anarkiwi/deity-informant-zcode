@@ -147,7 +147,7 @@ class Lower(Objects):
         if op.name in ("z.stop", "z.throw", "z.jump"):
             self.op("func.return", [self.num(0)], [])
 
-    def convert(self, module, data):
+    def convert(self, module, data, helpers):
         module.props = module.attrs = ""
         funcs = module.regions[0][0].ops
         self.counted = {
@@ -192,4 +192,9 @@ class Lower(Objects):
         module.regions[0][0].ops[:0] = (
             ir.parse("module {\n" + "\n".join(decls) + "\n}").regions[0][0].ops
         )
-        return ir.generic(module)
+        return (
+            "module {\n"
+            + "".join(ir.generic(fn) for fn in funcs)
+            + "\n".join(helpers)
+            + "\n}"
+        )

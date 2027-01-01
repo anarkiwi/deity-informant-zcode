@@ -6,6 +6,7 @@ from pathlib import Path
 from deity_informant_emitc import Options, emit
 from llvm_irbridge import MLIR, execute, ir
 
+from .dispatch import specialize
 from .lowering import Lower
 from .provider import story_image
 
@@ -48,7 +49,10 @@ def recover(tools, module, image=None):
         sha256=story.sha256,
         functions=functions,
     )
-    standard = lower.convert(module, story.data)
+    helpers, extern = specialize(module, story, metadata)
+    for arity in sorted(extern):
+        lower.decls[f"vm_dispatch_{arity}"] = (["i16"] * (arity + 1), ["i16"])
+    standard = lower.convert(module, story.data, helpers)
     folded = MLIR.module(
         MLIR.function("mem2reg"),
         "canonicalize",

@@ -86,3 +86,32 @@ docker run --rm --network none zcode-test
 ```
 
 The test image builds the native reader and installs the wheel. Synthetic fixtures exercise generic MLIR and compile and run generated C using controlled inputs. Full story integration requires the decoder and Z plugin described above.
+
+## Packed calls
+
+Recovery follows each dispatch key backward through SSA joins, selects, adjacent
+stack transfers and word loads. Reads in the immutable region use the embedded
+image. For dynamic words, every predecessor must supply a whole-word store.
+A partial overlap, unknown destination, external effect or live-in word blocks
+that proof. The analysis requires the host to preserve the story's static bytes.
+
+The `dispatch` section in program.json lists each source site and its packed
+key domain. A null domain means unknown. Routes share switches by arity and
+key set. Each case tests an actual packed address, including the special zero
+return. A recognized immutable routine uses its declared parameter count,
+initial locals and actual argument count. Other keys retain a runtime fallback.
+A case identifies a translation for that key, without asserting reachability.
+Candidate routines keep their decoder classification. Generated routines have
+basis `dispatch` and are excluded from the survey's original routine count.
+The survey counts `residual_sites` at the source, before sharing switches.
+
+To check an all-open bundle against the original file and decoder, run
+
+```sh
+python -m deity_informant_zcode.check_dispatch story.z5 out/game --z "$Z_PLUGIN"
+```
+
+The checker verifies site locations and arities, case coverage, argument and
+default wiring, zero returns and fallback calls. It fails closed on finite
+domain claims or transforms that obscure the expected switch shape. It cannot
+certify the decoded function bodies or prove which cases are reachable.
