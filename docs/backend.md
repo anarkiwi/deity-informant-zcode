@@ -58,6 +58,8 @@ source, locations = render(tools, program)
 
 ## Semantics and limits
 
+If structured emission exceeds the C11 minimum supported block nesting depth, the C view uses explicit labels for the translation unit. Source locations follow the selected output.
+
 Global, table, object and property accesses alias the same byte array. Word accesses use big-endian order and guard both bytes before a store. Object offsets follow the version's header layout. Runtime property walks reread the pointer, name length and record headers. The generated control flow handles zero objects, missing properties, malformed sibling cycles, overlapping copies and signed division overflow. Bounds failures call `vm_fault`.
 
 The recovered IR retains `ub.poison`. The C presentation uses unresolved typed `vm_poison_*` declarations to avoid silently substituting zero. These are diagnostic markers. Executing such a path would require resolving the undefined value first. The two signed arithmetic helpers in C legalize widened signed division and remainder for EmitC. The corresponding operations in MLIR use ordinary integer arithmetic.

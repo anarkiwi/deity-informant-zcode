@@ -103,9 +103,20 @@ def _presentation(tools, text):
     return text, support
 
 
+def _deep(source):
+    """EmitC indents four spaces per block. C11 5.2.4.1 guarantees 127 nested blocks."""
+    return "\n" + "    " * 128 in source
+
+
 def render(tools, program):
     text, helpers = _presentation(tools, program.mlir)
     result = emit(text, options=Options(imported_data=True, preserve_loads=True))
+    if not result.diagnostics and _deep(result.source):
+        del result
+        result = emit(
+            text,
+            options=Options(imported_data=True, preserve_loads=True, structured=False),
+        )
     if result.diagnostics:
         raise ValueError(result.diagnostics)
     header = "\n".join(["#include <stdint.h>", "uint8_t ram[65536];", *helpers, ""])

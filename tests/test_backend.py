@@ -541,3 +541,30 @@ int main(void) {
 }
 """,
     )
+
+
+def test_deep_guards(tools, tmp_path):
+    stores = "\n".join(
+        f"%i{i} = arith.constant {i} : i16\n"
+        f'"z.storew"(%i{i}, %p, %i{i}) : (i16, i16, i16) -> ()'
+        for i in range(128)
+    )
+    raw = source(f"func.func @fill(%p:i16) -> i16 {{ {stores} return %p : i16 }}")
+    program = backend.recover(tools, ir.parse(raw))
+    text, _ = backend.render(tools, program)
+    assert "goto " in text
+    compile_and_run(
+        tools,
+        tmp_path,
+        program,
+        r"""
+#include <assert.h>
+#include <stdlib.h>
+_Noreturn void vm_fault(void) { abort(); }
+int main(void) {
+    assert(fill(2)==2);
+    for(unsigned i=0;i<128;i++) assert(ram[2+2*i]==0 && ram[3+2*i]==i);
+    return 0;
+}
+""",
+    )
