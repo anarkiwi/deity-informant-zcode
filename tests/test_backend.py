@@ -15,9 +15,10 @@ def llvm_tools():
     return Toolchain.resolve(["mlir-opt", "clang"], major=22)
 
 
-def source(body, version=3):
+def source(body, version=3, *, local_count=0):
     data = bytearray(12288)
     data[0] = version
+    data[64] = local_count
     data[6:8] = bytes.fromhex("0040")
     data[10:16] = bytes.fromhex("0080 1770 2000")
     return f"""module attributes {{
@@ -411,3 +412,132 @@ def test_cli(tools, tmp_path, monkeypatch):
     row = survey.inspect(image, tools, tools, decoder)
     assert row["status"] == "ok" and row["routines"] == 1
     assert survey.inspect(image, tools, tools, "/bin/false")["status"] == "decode"
+
+
+def test_frame_aliases(tools, tmp_path):
+    body = """
+    func.func @frame(%n:i16, %v:i16, %read:i16) -> i16 attributes {
+        z.explicit = "name", z.address = 64 : i32} {
+      %one = arith.constant 1 : i16
+      %two = arith.constant 2 : i16
+      "z.setvar"(%one,%one) : (i16,i16) -> ()
+      "z.setvar"(%two,%two) : (i16,i16) -> ()
+      "z.push"(%two) : (i16) -> ()
+      "z.push"(%one) : (i16) -> ()
+      "z.setvar"(%n,%v) : (i16,i16) -> ()
+      %a = "z.getvar"(%read) : (i16) -> i16
+      %b = "z.pop"() : () -> i16
+      %c = "z.pop"() : () -> i16
+      %d = arith.addi %a,%b : i16
+      %e = arith.addi %d,%c : i16
+      return %e : i16
+    }
+    func.func @empty(%n:i16) -> i16 attributes {z.explicit = "name", z.address = 64 : i32} {
+      %one = arith.constant 1 : i16
+      %two = arith.constant 2 : i16
+      "z.setvar"(%one,%one) : (i16,i16) -> ()
+      "z.setvar"(%two,%two) : (i16,i16) -> ()
+      %x = "z.getvar"(%n) : (i16) -> i16
+      return %x : i16
+    }
+    func.func @merge(%flag:i1, %a:i16, %b:i16) -> i16 attributes {z.explicit = "depth"} {
+      cf.cond_br %flag, ^yes, ^no
+    ^yes:
+      "z.push"(%a) : (i16) -> ()
+      cf.br ^done
+    ^no:
+      "z.push"(%b) : (i16) -> ()
+      cf.br ^done
+    ^done:
+      %v = "z.pop"() : () -> i16
+      return %v : i16
+    }
+    """
+    program = backend.recover(tools, ir.parse(source(body, local_count=2)))
+    assert program.metadata["runtime"] == ["vm_fault"]
+    assert not program.metadata["poison"]
+    assert "memref.alloca" not in program.mlir
+    compile_and_run(
+        tools,
+        tmp_path,
+        program,
+        r"""
+#include <assert.h>
+#include <setjmp.h>
+static jmp_buf trap;
+_Noreturn void vm_fault(void) { longjmp(trap, 1); }
+int main(void) {
+    assert(frame(0,7,0)==16);
+    assert(frame(256,7,2)==11);
+    assert(frame(257,9,1)==12);
+    assert(frame(2,8,1)==4);
+    assert(frame(2,8,2)==11);
+    assert(frame(16,0x1234,272)==0x1237);
+    assert(ram[6000]==0x12 && ram[6001]==0x34);
+    assert(empty(2)==2 && empty(16)==0x1234);
+    if (!setjmp(trap)) { empty(0); assert(0); }
+    assert(merge(1,7,8)==7 && merge(0,7,8)==8);
+    if (!setjmp(trap)) { frame(3,9,2); assert(0); }
+    if (!setjmp(trap)) { frame(1,9,15); assert(0); }
+    return 0;
+}
+""",
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '%x = "z.pop"() : () -> i16 return %x : i16',
+        """cf.cond_br %flag, ^push, ^done
+    ^push:
+      "z.push"(%v) : (i16) -> ()
+      cf.br ^done
+    ^done:
+      return %v : i16""",
+        '%x = "z.getvar"(%v) : (i16) -> i16 return %x : i16',
+    ],
+)
+def test_unproven_frame(tools, body):
+    raw = source(
+        'func.func @fallback(%flag:i1,%v:i16) -> i16 attributes {z.explicit = "name"} {'
+        + body
+        + "}"
+    )
+    program = backend.recover(tools, ir.parse(raw))
+    assert any(
+        name in program.metadata["runtime"]
+        for name in ("vm_getvar", "vm_push", "vm_pop")
+    )
+
+
+def test_bounded_address(tools, tmp_path):
+    raw = source("""
+    func.func @bounded(%p:i16) -> i16 {
+      %zero = arith.constant 0 : i16
+      %a = "z.loadb"(%p,%zero) : (i16,i16) -> i16
+      %b = "z.loadb"(%a,%zero) : (i16,i16) -> i16
+      return %b : i16
+    }
+    """)
+    program = backend.recover(tools, ir.parse(raw))
+    module = ir.parse(program.mlir, unregistered=False)
+    checks = [op for op in module.walk() if op.name == "arith.cmpi"]
+    assert len(checks) == 1
+    compile_and_run(
+        tools,
+        tmp_path,
+        program,
+        r"""
+#include <assert.h>
+#include <setjmp.h>
+static jmp_buf trap;
+_Noreturn void vm_fault(void) { longjmp(trap, 1); }
+int main(void) {
+    ram[12287]=255; ram[255]=42;
+    assert(bounded(12287)==42);
+    if (!setjmp(trap)) { bounded(12288); assert(0); }
+    return 0;
+}
+""",
+    )

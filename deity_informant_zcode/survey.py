@@ -19,10 +19,16 @@ def inspect(path, tools, plain, decoder):
         source = decode(path, decoder)
         row["status"] = "promote"
         module = promote(tools, source)
+        names = ("push", "pop", "getvar", "setvar")
+        operations = {"z." + name for name in names}
+        row["frame_ops"] = sum(op.name in operations for op in module.walk())
         row["status"] = "recover"
         program = recover(tools, module, path.read_bytes())
         metadata = program.metadata
         row.update(
+            frame_calls=sum(
+                program.mlir.count("callee = @vm_" + name + "}") for name in names
+            ),
             version=metadata["layout"]["version"],
             sha256=metadata["sha256"],
             routines=len(metadata["functions"]),
@@ -74,7 +80,7 @@ def main():
         ["mlir-opt"], major=22, directory=args.llvm, plugins=[args.z]
     )
     plain = Toolchain.resolve(["mlir-opt", "clang"], major=22, directory=args.llvm)
-    fields = "story status version sha256 routines poison loads stores lines warnings error".split()
+    fields = "story status version sha256 routines poison loads stores frame_ops frame_calls lines warnings error".split()
     failed = 0
     with (
         args.output.open("x", encoding="utf8", newline="") as stream,

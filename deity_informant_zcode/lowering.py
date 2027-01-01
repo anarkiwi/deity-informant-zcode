@@ -3,6 +3,7 @@
 from llvm_irbridge import ir
 
 from .builder import RAM
+from .frame import Frame, VARIABLES
 from .objects import FIELDS, Objects
 
 PRINTS = "text line char num unicode address string object table form".split()
@@ -95,7 +96,7 @@ class Lower(Objects):
         self.br(loop, following)
         self.enter(end)
 
-    def operation(self, op):
+    def operation(self, op, frame):
         self.site = op.where
         if op.name == "func.call" and op.prop("callee")[1:] in self.counted:
             given = (
@@ -110,7 +111,9 @@ class Lower(Objects):
             return
         name = op.name[2:]
         args = list(zip(op.args, op.types[0], strict=True))
-        if name in ("get", "set", "loadb", "loadw", "storeb", "storew"):
+        if frame and (op.name in VARIABLES or name in ("push", "pop")):
+            frame.lower(op, args)
+        elif name in ("get", "set", "loadb", "loadw", "storeb", "storew"):
             self.transfer(op, args)
         elif name in FIELDS:
             self.field(op, args)
@@ -144,7 +147,7 @@ class Lower(Objects):
         if op.name in ("z.stop", "z.throw", "z.jump"):
             self.op("func.return", [self.num(0)], [])
 
-    def convert(self, module):
+    def convert(self, module, data):
         module.props = module.attrs = ""
         funcs = module.regions[0][0].ops
         self.counted = {
@@ -153,6 +156,7 @@ class Lower(Objects):
             if any(op.name == "z.arguments" for op in fn.walk())
         }
         for fn in funcs:
+            frame = Frame.analyze(self, fn, data)
             blocks = fn.regions[0]
             if fn.prop("sym_name").strip('"') in self.counted:
                 prefix = "i16, " if blocks[0].args else "i16"
@@ -162,6 +166,8 @@ class Lower(Objects):
                 blocks[0].args.insert(0, ("%given", "i16"))
             self.blocks = []
             for i, b in enumerate(blocks):
+                if frame:
+                    frame.height = frame.heights[b.name]
                 original = b.ops
                 b.ops = []
                 self.blocks.append(b)
@@ -170,7 +176,9 @@ class Lower(Objects):
                     self.site = fn.where
                     self.op("memref.get_global", [], [RAM], "name = @ram", ["%ram"])
                 for op in original:
-                    self.operation(op)
+                    self.operation(op, frame)
+            if frame:
+                blocks[0].ops[:0] = frame.allocations
             blocks[:] = self.blocks
         for op in module.walk():
             if op.attrs:

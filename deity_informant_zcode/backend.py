@@ -48,8 +48,15 @@ def recover(tools, module, image=None):
         sha256=story.sha256,
         functions=functions,
     )
-    standard = lower.convert(module)
-    folded = MLIR.module("canonicalize", "cse").run(tools, standard, args=PRINT)
+    standard = lower.convert(module, story.data)
+    folded = MLIR.module(
+        MLIR.function("mem2reg"),
+        "canonicalize",
+        "cse",
+        MLIR.function("int-range-optimizations"),
+        "canonicalize",
+        "cse",
+    ).run(tools, standard, args=PRINT)
     metadata.update(
         counted=sorted(lower.counted),
         runtime=sorted(lower.decls),
