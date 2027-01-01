@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deity-informant-zcode"
+version = "0.1.0"
+description = "Z-machine semantic lowering and structured C export for Deity Informant"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Compilers",
+]
+dependencies = [
+    "deity-informant-emitc>=0.3,<0.4",
+    "deity-informant-ir>=0.1.1,<0.2",
+    "llvm-irbridge>=0.3,<0.4",
+    "tqdm",
+]
+
+[project.scripts]
+deity-informant-zcode = "deity_informant_zcode.cli:main"
+
+[project.urls]
+Repository = "https://github.com/anarkiwi/deity-informant-zcode"
+
+[project.optional-dependencies]
+dev = [
+    "black",
+    "build",
+    "pylint",
+    "pysayme>=0.17",
+    "pytest",
+    "pytest-cov",
+    "pytest-timeout",
+    "pytest-xdist",
+]
+
+[tool.setuptools]
+packages = ["deity_informant_zcode"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+timeout = 120
+
+[tool.coverage.run]
+source = ["deity_informant_zcode"]
+
+[tool.pysayme]
+roots = ["deity_informant_zcode", "tests"]
+strict-roots = true
+strict-reasons = true
+behaviour = true
