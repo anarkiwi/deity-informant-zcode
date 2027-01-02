@@ -111,6 +111,8 @@ def _op(ins, image):
     pc = ins["pc"]
     size = ins["next"] - pc
     name = ins["op"]
+    if name == "nop" and image[pc] == 0xBC and image[0] > 3:
+        name = "legacy_status"
     form, head = _form(image[pc], name)
     inputs = tuple(map(_operand, ins["operands"]))
     output = None if ins["store"] is None else _variable(ins["store"])

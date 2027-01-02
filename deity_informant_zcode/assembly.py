@@ -73,6 +73,7 @@ for _name, _kind, _number, _first, _last, _flags in (
     ("quit", "ZERO", 10, 3, 8, ""),
     ("new_line", "ZERO", 11, 3, 8, ""),
     ("show_status", "ZERO", 12, 3, 3, ""),
+    ("legacy_status", "ZERO", 12, 4, 8, ""),
     ("verify", "ZERO", 13, 3, 8, "B"),
     ("piracy", "ZERO", 15, 5, 8, "B"),
     ("call", "VAR", 0, 3, 3, "S"),

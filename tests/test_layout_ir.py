@@ -6,6 +6,7 @@ import sys
 from deity_informant_ir import layout as ir
 
 from deity_informant_zcode import layout_ir
+from deity_informant_zcode.assembly import encode
 
 
 def _image(code):
@@ -59,3 +60,11 @@ def test_inline():
     assert text.attrs["phrases"] == ""
     assert text.pc + text.size == halt.pc
     assert program.data == (ir.Data(0, image[:768]),)
+
+
+def test_obsolete_status():
+    image = bytearray(_image("bc ba"))
+    image[0] = 5
+    op = layout_ir.convert(bytes(image)).functions[0].blocks[0].ops[0]
+    assert op.kind == "legacy_status"
+    assert encode(5, op) == bytes([188])
