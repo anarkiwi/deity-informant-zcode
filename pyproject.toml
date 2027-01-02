@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deity-informant-zcode"
-version = "0.1.2"
-description = "Z-machine semantic lowering and structured C export for Deity Informant"
+version = "0.2.0"
+description = "Z-machine instruction effects and story layouts for Deity Informant IR"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -15,25 +15,19 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Software Development :: Compilers",
 ]
-dependencies = [
-    "deity-informant-emitc>=0.3,<0.4",
-    "deity-informant-ir>=0.1,<0.2",
-    "llvm-irbridge>=0.3.1,<0.4",
-    "tqdm",
-]
-
-[project.scripts]
-deity-informant-zcode = "deity_informant_zcode.cli:main"
+dependencies = ["deity-informant-ir>=0.1.3,<0.2", "tqdm"]
 
 [project.urls]
 Repository = "https://github.com/anarkiwi/deity-informant-zcode"
 
 [project.optional-dependencies]
-structured = ["deity-informant-ir>=0.1.2,<0.2", "dezorkify>=0.3.1,<0.5"]
-layout = ["deity-informant-ir>=0.1.2,<0.2", "dezorkify>=0.3,<0.5"]
+layout = ["dezorkify>=0.4,<0.6"]
+reference = ["dezorkify>=0.4,<0.6", "numpy>=2"]
 dev = [
-    "dezorkify>=0.3,<0.5",
-    "deity-informant-ir>=0.1.2,<0.2",
+    "deity-informant>=0.116,<0.117",
+    "deity-informant-emitc>=0.3,<0.4",
+    "dezorkify>=0.4,<0.6",
+    "numpy>=2",
     "black",
     "build",
     "pylint",
@@ -62,7 +56,7 @@ max-locals = 22
 max-returns = 8
 
 [tool.pysayme]
-roots = ["deity_informant_zcode", "tests"]
+roots = ["deity_informant_zcode", "tests", "tools"]
 strict-roots = true
 strict-reasons = true
 behaviour = true

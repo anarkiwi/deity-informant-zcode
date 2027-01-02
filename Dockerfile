@@ -35,15 +35,22 @@ RUN /venv/bin/python -m build --no-isolation --outdir /dist \
     && /venv/bin/pip install --no-deps --force-reinstall /dist/*.whl \
     && /venv/bin/pip check
 
+FROM base AS runtime
+COPY --from=build /dist /dist
+RUN pip install --no-cache-dir /dist/*.whl && pip check \
+    && python -c "import deity_informant_zcode as z; z.ZMachine.of(5); z.assemble; z.choices"
+
 FROM tools AS test
 ENV PATH="/venv/bin:${PATH}" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
 COPY --from=build /venv /venv
 COPY --from=build /dist /dist
+COPY --from=runtime /etc/os-release /tmp/runtime-checked
 COPY --from=reader /irbridge-read /usr/local/bin/
 WORKDIR /src
 COPY pyproject.toml .
 COPY deity_informant_zcode deity_informant_zcode
 COPY tests tests
+COPY tools tools
 WORKDIR /checks
 COPY pyproject.toml .
 COPY tests tests

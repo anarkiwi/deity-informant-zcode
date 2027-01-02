@@ -5,7 +5,7 @@ from collections import defaultdict
 
 from deity_informant_ir.layout import Issue
 
-from .packing import routine_terms
+from ._packing import routine_terms
 
 
 def _roots(image, audit):

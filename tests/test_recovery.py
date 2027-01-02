@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from deity_informant_ir.layout import Data
 
-from deity_informant_zcode.recovery import callbacks, recover, remaining
+from deity_informant_zcode._recovery import callbacks, recover, remaining
 
 
 def _fn(address, end, basis="candidate"):

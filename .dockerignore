@@ -7,4 +7,6 @@
 !deity_informant_zcode/**
 !tests/
 !tests/**
+!tools/
+!tools/**
 **/__pycache__

@@ -10,7 +10,7 @@ from tqdm import tqdm
 from deity_informant_ir import layout as ir
 from deity_informant_ir.structured import Data
 from .literal import choices
-from .recovery import callbacks, recover, remaining
+from ._recovery import callbacks, recover, remaining
 
 KINDS = {
     "je": "eq",

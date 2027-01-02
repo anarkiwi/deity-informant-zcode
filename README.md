@@ -1,16 +1,26 @@
-# deity-informant-zcode
+# Deity Informant Z-code
 
-Recover standard MLIR from Z-machine versions 3–8 using dezorkify, llvm-irbridge and Deity Informant. Export DI word SSA, structured C, source locations and an optional Deity Informant memory snapshot.
-
-For [fixed-address recovery](docs/backend.md#physical-layout) install `'.[layout]'` and use `python -m deity_informant_zcode.layout_ir story.z5 layout.json`.
-
-MLIR recovery requires Linux, Python 3.12+, LLVM/MLIR 22, `irbridge-read`, `dezorkify` and its matching Z dialect plugin. V3 word SSA also requires the matching dezorkify Python extension with `Program.text`. See [setup and output contracts](docs/backend.md).
+A Python 3.12+ instruction provider for the [Z-machine, versions 3, 4, 5, 7 and 8](docs/provider.md).
+It emits instructions and ordered access sites in
+[Deity Informant IR](https://github.com/anarkiwi/deity-informant-ir), and exports the
+[physical layout](docs/layout.md) of a story.
 
 ```sh
-python -m pip install '.[structured]'
-deity-informant-zcode story.z5 out/story --z /path/to/z.so --c --snapshot
-mlir-opt-22 out/story/program.mlir -o /dev/null
-deity-informant-zcode story.z5 out/ssa --z /path/to/z.so --structured-only
+pip install -e '.[dev]'
+pytest -n auto --dist=worksteal --cov=deity_informant_zcode --cov-fail-under=86
 ```
 
-Use [the survey](docs/backend.md#survey) to verify a directory of story files without running them.
+```python
+from deity_informant_ir import Address, Site
+from deity_informant_zcode import Z5
+
+site = Site(Address("m", 0x1000), "flat", 0)
+instruction = Z5.effects(site, bytes.fromhex("8c 00 12"))  # jump
+assert instruction.operations[-1].aux == 0x1013
+```
+
+[Main Deity Informant](https://github.com/anarkiwi/deity-informant/blob/main/docs/instruction-programs.md)
+lifts these effects to a graph, MLIR and C. The [provider guide](docs/provider.md) covers the
+projection, the host ports, unsupported instructions, the component boundary and the tests.
+Install the `reference` extra for replay on the dezorkify virtual machine and the `layout` extra
+for layout export.

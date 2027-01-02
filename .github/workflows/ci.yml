@@ -38,13 +38,12 @@ jobs:
           cache-to: type=gha,scope=zcode-${{ matrix.python }},mode=max
       - name: Check formatting and lint
         run: |
-          docker run --rm --network none -w /src "$IMAGE" black --check deity_informant_zcode tests
+          docker run --rm --network none -w /src "$IMAGE" black --check deity_informant_zcode tests tools
           docker run --rm --network none -w /src "$IMAGE" pylint deity_informant_zcode tests
       - name: Check duplicate behaviour
         run: docker run --rm --network none -w /src "$IMAGE" pysayme check --behaviour
       - name: Test installed wheel
         run: |
-          docker run --rm --network none "$IMAGE" deity-informant-zcode --help
           docker run --rm --network none "$IMAGE"
       - name: Collect release distributions
         if: inputs.release_version != '' && matrix.python == '3.12'
