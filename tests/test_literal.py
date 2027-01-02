@@ -20,3 +20,9 @@ def test_phrases():
     )
     assert choices(pack(">H", 0x8000 | 4 << 10 | 6 << 5 | 1)) == "1a-1"
     assert choices(pack(">H", 0x8000 | 5 << 5 | 6)) == "1z-1"
+
+
+def test_sentence_space():
+    """The reserved newline position ignores a custom alphabet."""
+    alphabet = bytes([11]) * 78
+    assert choices(pack(">H", 0x8000 | 6 << 10 | 5 << 5 | 7), alphabet) == "0p0"

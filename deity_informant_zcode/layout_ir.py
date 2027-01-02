@@ -107,6 +107,11 @@ def _form(first, name):
     return "variable", 2
 
 
+def _alphabet(image):
+    start = int.from_bytes(image[52:54], "big") if image[0] >= 5 else 0
+    return image[start : start + 78] if start else b""
+
+
 def _op(ins, image):
     pc = ins["pc"]
     size = ins["next"] - pc
@@ -142,7 +147,9 @@ def _op(ins, image):
         ins["call"],
         tuple(ins["successors"]),
         (
-            dict(form=form, phrases=choices(image[pc + 1 : pc + size]))
+            dict(
+                form=form, phrases=choices(image[pc + 1 : pc + size], _alphabet(image))
+            )
             if name in ("print", "print_ret")
             else dict(form=form)
         ),

@@ -10,7 +10,7 @@ def _characters(data):
         yield word & 31
 
 
-def choices(data):
+def choices(data, alphabet=b""):
     """Record literal runs between substitutions without retaining encoded words."""
     chars = _characters(data)
     plain = 0
@@ -37,6 +37,14 @@ def choices(data):
                 parts.append(f"{plain}z{-1 if high is None else -high-2}")
                 return ",".join(parts)
             parts.append(f"{plain}z{high*32+low}")
+            plain = 0
+        elif (
+            alphabet
+            and code >= 6
+            and (shift, code) != (2, 7)
+            and alphabet[shift * 26 + code - 6] in (11, 32)
+        ):
+            parts.append(f"{plain}p{shift*26+code-6}")
             plain = 0
         else:
             plain += 1
