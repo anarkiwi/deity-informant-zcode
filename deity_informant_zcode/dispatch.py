@@ -4,6 +4,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from llvm_irbridge import ir
 
+from .packing import routine_terms
+
 
 @dataclass(frozen=True)
 class Target:
@@ -15,8 +17,7 @@ class Target:
 def catalog(functions, data):
     """Index immutable routine headers using the decoder's argument convention."""
     version = data[0]
-    scale = 2 if version == 3 else 8 if version == 8 else 4
-    offset = 8 * int.from_bytes(data[40:42], "big") if version in (6, 7) else 0
+    scale, offset = routine_terms(data)
     first = int.from_bytes(data[14:16], "big")
     known = {}
     rejected = {}

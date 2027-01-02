@@ -10,7 +10,7 @@ from tqdm import tqdm
 from deity_informant_ir import layout as ir
 from deity_informant_ir.structured import Data
 from .literal import choices
-from .recovery import recover, remaining
+from .recovery import callbacks, recover, remaining
 
 KINDS = {
     "je": "eq",
@@ -214,8 +214,9 @@ def convert(image):
     story = import_module("dezorkify").Program(image, compiled=False)
     listing = story.disasm()
     audit = story.audit()
-    issues = recover(story, image, audit, listing)
     info = story.info()
+    issues = recover(story, image, audit, listing, info)
+    callbacks(story, image, listing, info)
     functions = tuple(
         ir.Function(
             fn["address"],

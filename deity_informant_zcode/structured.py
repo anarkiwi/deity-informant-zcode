@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from llvm_irbridge import execute
 
 from .lowering import PRINTS, STOPS
+from .packing import routine_terms
 from .provider import story_image
 from .semantic import semantic_data
 
@@ -173,13 +174,12 @@ def convert(module, image=None, *, decoder="dezorkify"):
     data = story.data
     layout = story.layout
     version = data[0]
+    packing, routine_offset = routine_terms(data)
     attrs = dict(
         layout,
         architecture="zcode",
-        packing=2 if version == 3 else 8 if version == 8 else 4,
-        routine_offset=(
-            8 * int.from_bytes(data[40:42], "big") if version in (6, 7) else 0
-        ),
+        packing=packing,
+        routine_offset=routine_offset,
         string_offset=(
             8 * int.from_bytes(data[42:44], "big") if version in (6, 7) else 0
         ),
