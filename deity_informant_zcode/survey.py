@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import csv
+from importlib import import_module
 from multiprocessing import get_context
 from pathlib import Path
 from subprocess import CalledProcessError
@@ -85,11 +86,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--z", required=True)
+    parser.add_argument("--z")
     parser.add_argument("--llvm")
     parser.add_argument("--decoder", default="dezorkify")
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--layout-dir", type=Path, help="export physical location layouts"
+    )
+    modes.add_argument(
         "--structured-dir",
         type=Path,
         help="export DI word SSA instead of standard MLIR and C",
@@ -101,10 +106,16 @@ def main():
     )
     if not paths or args.jobs < 1 or args.output.exists():
         parser.error("need input files, a positive job count and a new output file")
-    tools = Toolchain.resolve(
-        ["mlir-opt"], major=22, directory=args.llvm, plugins=[args.z]
-    )
-    if args.structured_dir is not None:
+    if args.layout_dir is None:
+        if not args.z:
+            parser.error("--z is required for MLIR recovery")
+        tools = Toolchain.resolve(
+            ["mlir-opt"], major=22, directory=args.llvm, plugins=[args.z]
+        )
+    if args.layout_dir is not None:
+        args.layout_dir.mkdir(parents=True)
+        fields = "story status version sha256 routines bytes issues overlap unexplained error".split()
+    elif args.structured_dir is not None:
         args.structured_dir.mkdir(parents=True)
         plain = None
         fields = "story status version sha256 routines bytes error".split()
@@ -118,12 +129,21 @@ def main():
     ):
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
-        futures = {
-            pool.submit(
-                inspect, path, tools, plain, args.decoder, args.structured_dir
-            ): path
-            for path in paths
-        }
+        if args.layout_dir is not None:
+            layout = import_module(".layout_ir", __package__)
+            futures = {
+                pool.submit(
+                    layout.export, path, args.layout_dir / (path.name + ".json")
+                ): path
+                for path in paths
+            }
+        else:
+            futures = {
+                pool.submit(
+                    inspect, path, tools, plain, args.decoder, args.structured_dir
+                ): path
+                for path in paths
+            }
         for future in tqdm(as_completed(futures), total=len(paths), unit="story"):
             if error := future.exception():
                 row = dict(

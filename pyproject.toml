@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deity-informant-zcode"
-version = "0.1.0"
+version = "0.1.1"
 description = "Z-machine semantic lowering and structured C export for Deity Informant"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -29,8 +29,10 @@ deity-informant-zcode = "deity_informant_zcode.cli:main"
 Repository = "https://github.com/anarkiwi/deity-informant-zcode"
 
 [project.optional-dependencies]
-structured = ["deity-informant-ir>=0.2,<0.3"]
+structured = ["deity-informant-ir>=0.2,<0.3", "dezorkify>=0.3.1,<0.4"]
+layout = ["deity-informant-ir>=0.2,<0.3", "dezorkify>=0.3,<0.4"]
 dev = [
+    "dezorkify>=0.3,<0.4",
     "deity-informant-ir>=0.2,<0.3",
     "black",
     "build",

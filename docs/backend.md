@@ -17,7 +17,21 @@ export PATH="$PWD/build:$PATH"
 
 Build the Z plugin from the decoder checkout with `mlir/build.sh out/dialect`. Set `Z_PLUGIN` to the absolute path of its `out/dialect/z.so` and put the corresponding `dezorkify` on PATH. Use `--decoder` to select another executable or `--llvm` for the LLVM bin directory.
 
-For V3 structured exports also install the matching Python extension with `python -m pip install /path/to/dezorkify`. The published dezorkify 0.3.0 wheel lacks `Program.text`. Use a checkout containing this API.
+The `structured` extra requires dezorkify 0.3.1 or newer for `Program.text`.
+
+## Physical layout
+
+The `layout` extra requires DI IR 0.2 and dezorkify 0.3. The layout provider uses the decoder's Python API directly. No MLIR toolchain or story execution is needed for this path.
+
+```sh
+python -m pip install '.[layout]'
+python -m deity_informant_zcode.layout_ir story.z5 layout.json
+python -m deity_informant_zcode.survey stories layout.csv --layout-dir layouts --jobs 4
+```
+
+`deity_informant_zcode.layout_ir.convert(image)` takes story bytes. Read the resulting file with `deity_informant_ir.layout.decode`. Each function retains its discovery basis, address, defaults and blocks. The initial code can lack a routine header. Operands name zero-based local or global locations, the evaluation stack, or unsigned constants. A variable number passed by reference remains an operand of a variable access operation. Instructions retain their sizes, encoding forms, operand widths, branch senses and destinations, inline text and direct callees. Widths count bits.
+
+The initial data segments exclude the union of instruction and header extents, including candidate routines. The provider records unresolved control flow, decode errors, conflicts, overlaps, stranded regions and unexplained bytes as issues. A successful validation checks the byte partition against the supplied disassembly. Discovery of additional code can change that partition. Pin a decoder version for comparable surveys.
 
 ## Recovery
 
