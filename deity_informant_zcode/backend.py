@@ -4,13 +4,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from deity_informant_emitc import Options, emit
-from llvm_irbridge import MLIR, execute, ir
+from llvm_irbridge import MLIR, PRINT, execute, ir
 
 from .dispatch import specialize
 from .lowering import Lower
 from .provider import story_image
-
-PRINT = ("--mlir-print-debuginfo", "--mlir-print-op-generic")
 
 
 @dataclass(frozen=True)
@@ -24,8 +22,7 @@ def decode(path, decoder="dezorkify"):
 
 
 def promote(tools, pcode):
-    result = MLIR.module(MLIR.function("mem2reg")).run(tools, pcode, args=PRINT)
-    return ir.parse(result.stdout)
+    return tools.read(pcode, MLIR.module(MLIR.function("mem2reg")))
 
 
 def recover(tools, module, image=None):
