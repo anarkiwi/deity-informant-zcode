@@ -80,6 +80,9 @@ These are assumed of a story and not checked:
   place. A step repeats reads that locate its tables.
 * Text takes one Z-character per step. Each ZSCII code goes as two bytes, high first, to port
   0, or to port 3 while a memory table is selected, which the step has also written.
+* The host keeps the screen's state. Text reaches port 0 whichever window and whether or not
+  stream 1 is selected, and the host applies `set_window` and `output_stream` from their ports.
+  ZSCII above 154 is not translated to Unicode.
 * Every other host instruction has a port: its number for 2OP, and 80h, B0h, E0h or 100h more
   for 1OP, 0OP, VAR and EXT. It writes the operand count, then each operand high byte first,
   and reads a result or branch condition as one word. get_cursor reads two. Port accesses have
@@ -98,3 +101,7 @@ instruction repeats. The token of catch is compared only through throw.
 
 `python tools/corpus_decode.py DIRECTORY` decodes every instruction that dezorkify
 disassembles in a directory of stories and counts unsupported ones by opcode.
+
+`python tools/story_opening.py DIRECTORY` runs each story from IR effects until its first read
+of input or host answer, and compares the text with what the dezorkify machine prints before
+its first prompt.

@@ -54,6 +54,7 @@ def survey(path):
 
 
 def merge(rows):
+    """Sum the counts of stories and keep the longest instruction."""
     total = Counter()
     for row in rows:
         longest = max(total["longest"], row["longest"])
@@ -63,6 +64,7 @@ def merge(rows):
 
 
 def main():
+    """Survey the stories in directories from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "stories", type=Path, nargs="+", help="directories searched for .z1 to .z8"

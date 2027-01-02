@@ -13,7 +13,6 @@ from deity_informant_zcode.corpus import (
     ztext,
 )
 
-VERSIONS = (3, 4, 5, 7, 8)
 DATA = Ref("data", "byte")
 
 

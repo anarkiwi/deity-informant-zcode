@@ -3,8 +3,9 @@
 import pytest
 
 from deity_informant_zcode import reference
+from deity_informant_zcode.provider import VERSIONS
 
-from .cases import VERSIONS, cases
+from .cases import cases
 from .replay import arguments, program, state
 
 CASES = [case for version in VERSIONS for case in cases(version)]

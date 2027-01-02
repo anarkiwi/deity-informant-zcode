@@ -20,6 +20,8 @@ from ._ir import (
     S3T,
     SB,
     SP,
+    TABLE_PORT,
+    TEXT_PORT,
     WORDS,
     X,
     Y,
@@ -28,7 +30,8 @@ from ._ir import (
     part,
 )
 
-__all__ = ["BYTES", "NAMES", "WORDS", "Z3", "Z4", "Z5", "Z7", "Z8", "ZMachine"]
+__all__ = ["BYTES", "NAMES", "TABLE_PORT", "TEXT_PORT", "VERSIONS", "WORDS"]
+__all__ += ["Z3", "Z4", "Z5", "Z7", "Z8", "ZMachine"]
 
 VERSIONS = (3, 4, 5, 7, 8)
 _BINARY = {
