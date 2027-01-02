@@ -2,7 +2,7 @@
 
 ## Installation
 
-Use Python 3.12 or newer on Linux. The backend uses llvm-irbridge 0.3, deity-informant-emitc 0.3 and deity-informant-ir 0.1 or 0.2. Install `'.[structured]'` for DI word SSA export with IR 0.2. Use a separate environment for this extra if other DI packages require IR 0.1. The base installation supports standard MLIR, C and snapshots with either version. The native tools must share an LLVM 22 installation. Install the development headers, MLIR tools, Clang and a C++ compiler. Use a matching executable and plugin from [dezorkify](https://github.com/anarkiwi/dezorkify). The decoder supplies instruction boundaries, default arguments and frame conventions.
+Use Python 3.12 or newer on Linux. The backend uses llvm-irbridge 0.3, deity-informant-emitc 0.3 and deity-informant-ir 0.1. Install `'.[structured]'` for DI word SSA export with IR 0.1.2 or later in the 0.1 series. The native tools must share an LLVM 22 installation. Install the development headers, MLIR tools, Clang and a C++ compiler. Use a matching executable and plugin from [dezorkify](https://github.com/anarkiwi/dezorkify). The decoder supplies instruction boundaries, default arguments and frame conventions.
 
 From the backend checkout, install the Python dependencies and build the native reader.
 
@@ -21,7 +21,7 @@ The `structured` extra requires dezorkify 0.3.1 or newer for `Program.text`.
 
 ## Physical layout
 
-The `layout` extra requires DI IR 0.2 and dezorkify 0.3. The layout provider uses the decoder's Python API directly. No MLIR toolchain or story execution is needed for this path.
+The `layout` extra requires DI IR 0.1.2 and dezorkify 0.3. The layout provider uses the decoder's Python API directly. No MLIR toolchain or story execution is needed for this path.
 
 ```sh
 python -m pip install '.[layout]'
