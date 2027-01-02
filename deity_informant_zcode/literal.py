@@ -17,23 +17,30 @@ def choices(data):
     shift = 0
     parts = []
     for code in chars:
+        if shift and code < 6:
+            parts.append(f"{plain}s{shift}")
+            plain = 0
         if code in (4, 5):
             shift = code - 3
             continue
         if 1 <= code <= 3:
             index = next(chars, None)
             if index is None:
-                break
+                parts.append(f"{plain}a-{code}")
+                return ",".join(parts)
             parts.append(f"{plain}a{(code-1)*32+index}")
             plain = 0
         elif shift == 2 and code == 6:
             high = next(chars, None)
             low = next(chars, None)
             if low is None:
-                break
+                parts.append(f"{plain}z{-1 if high is None else -high-2}")
+                return ",".join(parts)
             parts.append(f"{plain}z{high*32+low}")
             plain = 0
         else:
             plain += 1
         shift = 0
+    if shift == 1:
+        parts.append(f"{plain}s1")
     return ",".join(parts)
