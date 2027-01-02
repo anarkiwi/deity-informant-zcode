@@ -258,6 +258,17 @@ def objects(version):
         ins("push", 1),
         ins("insert_obj", V(0), V(0)),
         ins("insert_obj", 4, 3),
+        ins("insert_obj", 4, 0),
+        ins("insert_obj", 0, 4),
+        ins("remove_obj", 0),
+        ins("set_attr", 0, 3),
+        ins("set_attr", 2, 60),
+        ins("test_attr", 0, 0, to="z"),
+        ins("get_child", 0, store=25, to="z"),
+        ins("get_parent", 0, store=26),
+        ins("put_prop", 0, 5, 1),
+        ins("print_obj", 0),
+        label("z"),
     ], tree
 
 
@@ -410,7 +421,6 @@ def host(version):
         ins("output_stream", -2),
         ins("input_stream", 0),
     ]
-    answers = [4, 0, 1, 0, 0]
     if version == 3:
         items += [ins("split_window", 1), ins("set_window", 0), ins("show_status")]
     if version >= 4:
@@ -424,9 +434,142 @@ def host(version):
             ins("set_colour", 2, 9),
             ins("sound_effect", 1),
         ]
-        answers.append(1)
-    inputs = b"".join(answer.to_bytes(2, "big") for answer in answers)
-    yield items, {"inputs": inputs, "draws": (4,)}
+    items += [ins("random", 300, store=23), ins("random", 7, store=24)]
+    yield items, {"draws": (4, 0, 65535)}
+
+
+def _words(version, words, separators=b",."):
+    """A dictionary of lower case words, each with its place as data."""
+    size = 6 if version == 3 else 9
+    entries = b"".join(
+        zchars([*(ord(c) - 91 for c in word[:size]), *[5] * (size - len(word))])
+        + bytes([i + 1])
+        for i, word in enumerate(words)
+    )
+    head = bytes([len(separators), *separators, size // 3 * 2 + 1])
+    return head + len(words).to_bytes(2, "big") + entries
+
+
+def lines(version):
+    """Lines and keys from the host, and their division into words."""
+    read = "sread" if version < 5 else "aread"
+    result = {"store": 18} if version >= 5 else {}
+    data = bytes([24, *bytes(39), 3, *bytes(23)])
+    items = [
+        ins("add", DATA, 40, store=16),
+        ins(read, DATA, V(16), **result),
+        ins("storeb", DATA, 1, 0),
+        ins("push", V(16)),
+        ins("push", DATA),
+        ins(read, V(0), V(0), **result),
+        ins("storeb", DATA, 1, 0),
+        ins(read, DATA, V(16), **result),
+    ]
+    script = ("Take  box,lamp", "x2 %! boxes,,take.lamps", "")
+    options = {"data": data, "words": _words(version, ["box", "lamp", "take"])}
+    yield items, {**options, "lines": script}
+    yield items, {**options, "lines": script[:1]}
+    if version >= 4:
+        keys = [ins("read_char", 1, store=17), ins("read_char", 1, store=18)]
+        yield keys, {"keys": (65, 13)}
+        yield keys, {"keys": (65,)}
+    if version < 5:
+        return
+    yield [
+        ins("add", DATA, 40, store=16),
+        ins("add", DATA, 64, store=17),
+        ins("aread", DATA, 0, store=18),
+        ins("tokenise", DATA, V(16)),
+        ins("tokenise", DATA, V(16), V(17), 1),
+        ins("aread", DATA, V(16), store=18),
+        ins("add", DATA, 80, store=19),
+        ins("encode_text", DATA, 4, 3, V(19)),
+        ins("add", DATA, 88, store=19),
+        ins("encode_text", DATA, 12, 2, V(19)),
+    ], {
+        "data": data + _words(version, ["lamps", "zz"], b"!") + bytes(16),
+        "words": _words(version, ["box", "lamp", "take"]),
+        "alphabet": bytes(range(97, 123))
+        + b"ABCDEFGHIJKLMNOPQRSTUVWXYb  0123456789.,!?_#'\"/\\-:()",
+        "lines": ("a Bz%d lamps!zz", " lamp"),
+    }
+
+
+def screens(version):
+    """Windows, the cursor, fonts and tables of text."""
+    if version < 4:
+        return
+    yield [
+        ins("split_window", 3),
+        ins("set_window", 1),
+        ins("set_cursor", 2, 70),
+        ins("print", text=ztext("twelve chars\nmore")),
+        ins("get_cursor", DATA),
+        ins("set_window", 0),
+        ins("add", DATA, 4, store=16),
+        ins("get_cursor", V(16)),
+        ins("set_cursor", 2, 2),
+        ins("erase_window", 1),
+        ins("erase_window", -1),
+        ins("output_stream", -1),
+        ins("print", text=ztext("hidden")),
+        ins("output_stream", 1),
+        ins("output_stream", 2),
+        ins("print", text=ztext("shown")),
+    ], {"data": bytes(8)}
+    if version < 5:
+        return
+    yield [
+        ins("print_table", DATA, 3, 2, 1),
+        ins("print_table", DATA, 2),
+        ins("print_table", DATA, 0, 3),
+        ins("new_line"),
+        ins("split_window", 4),
+        ins("set_window", 1),
+        ins("set_cursor", 2, 5),
+        ins("print_table", DATA, 3, 2),
+        ins("add", DATA, 8, store=16),
+        ins("get_cursor", V(16)),
+        ins("add", DATA, 12, store=17),
+        ins("output_stream", 3, V(17)),
+        ins("print_table", DATA, 2, 3, 2),
+        ins("output_stream", -3),
+        ins("set_font", 4, store=18),
+        ins("set_font", 0, store=19),
+        ins("set_font", 3, store=20),
+        ins("check_unicode", 65, store=21),
+        ins("check_unicode", 0xE4, store=22),
+        ins("check_unicode", 0x3A9, store=23),
+        ins("check_unicode", 7, store=24),
+        ins("print_unicode", 0xE4),
+    ], {"data": b"abcdefgh" + bytes(24)}
+
+
+def states(version):
+    """States that the host keeps and gives back."""
+    yield [
+        ins("storew", DATA, 0, 7),
+        ins("loadb", 0x11, 0, store=16),
+        ins("test", V(16), 1, to="again"),
+        ins("output_stream", 2),
+        ins("print", text=ztext("first ")),
+        ins("restart"),
+        label("again"),
+        ins("print", text=ztext("second")),
+    ], {"data": bytes(2)}
+    if version < 5:
+        return
+    yield [
+        ins("restore_undo", store=16),
+        ins("save_undo", store=17),
+        ins("je", V(17), 2, to="undone"),
+        ins("store", 18, 5),
+        ins("storew", DATA, 0, 9),
+        ins("print", text=ztext("saved ")),
+        ins("restore_undo", store=19),
+        label("undone"),
+        ins("print", text=ztext("undone")),
+    ], {"data": bytes(2)}
 
 
 CLASSES = (
@@ -439,8 +582,11 @@ CLASSES = (
     tables,
     streams,
     host,
+    lines,
+    screens,
+    states,
 )
-RUN = ("inputs", "draws")
+RUN = ("lines", "keys", "draws")
 
 
 def _placed(items):
@@ -460,6 +606,4 @@ def cases(version):
             build = {key: value for key, value in options.items() if key not in RUN}
             run = {key: value for key, value in options.items() if key in RUN}
             built = story(version, _placed(items), **build)
-            yield Case(
-                f"{group.__name__}-{number}-v{version}", built, built["stop"], **run
-            )
+            yield Case(f"{group.__name__}-{number}-v{version}", built, **run)

@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from deity_informant_ir import layout
+from deity_informant_ir import layout, reference as ir
 
 from deity_informant_zcode import Z3, reference, survey
 from deity_informant_zcode.corpus import (
@@ -20,8 +20,6 @@ from deity_informant_zcode.corpus import (
     zchars,
     ztext,
 )
-
-from .replay import arguments, program
 
 
 def test_packed_text():
@@ -63,7 +61,7 @@ def test_story_header_and_labels():
 def test_case_image_and_frames():
     """Case image and frames."""
     built = story(3, [label("main"), label("stop"), ins("quit")])
-    case = Case("empty", built, built["stop"], stack_bytes=256)
+    case = Case("empty", built, stack_bytes=256)
     image = case.image()
     assert case.base == 1 << 16 and len(image) == case.base + 64 + 256
     assert image[: len(built.data)] == built.data
@@ -80,27 +78,33 @@ def test_case_image_and_frames():
     ) == bytes.fromhex("00123456 00010040 05 00 02 02 0001 0002 abcd")
 
 
-def test_reference_reports_a_story_that_does_not_reach_its_stop():
-    """Reference reports a story that does not reach its stop."""
-    built = story(3, [label("main"), ins("quit"), label("stop"), ins("quit")])
+def test_reference_reports_a_story_that_does_not_end_its_turn():
+    """Reference reports a story that does not end its turn."""
+    built = story(3, [label("main"), ins("jump", Ref("main"))])
     with pytest.raises(ValueError, match="stopped at"):
-        reference.run(Case("quits", built, built["stop"]))
+        list(reference.run(Case("loops", built, limit=9)))
+    with pytest.raises(TimeoutError):
+        list(reference.replay(Case("loops", built, steps=9)))
 
 
-def test_projection_refuses_an_open_memory_stream():
-    """Projection refuses an open memory stream."""
+def test_projection_counts_the_open_memory_streams():
+    """Projection counts the open memory streams."""
     items = [
         label("main"),
         ins("output_stream", 3, Ref("data", "byte")),
-        label("stop"),
+        ins("print", text=ztext("kept")),
         ins("quit"),
     ]
-    built = story(3, items, data=bytes(8))
-    case = Case("open", built, built["stop"])
-    result = program(case).run(*arguments(case), limit=9, discover=True)
-    with pytest.raises(ValueError, match="streams closed"):
-        reference.project(case, result)
-    assert Z3.version == built.version
+    case = Case("open", story(3, items, data=bytes(8)))
+    expected, found = list(reference.run(case)), list(reference.replay(case))
+    assert found == expected and found[0].text == ""
+    for register in (8, 12):
+        registers = bytearray(case.registers)
+        registers[register] += 1
+        result = ir.Result(0, bytes(registers), case.image(), (), 0)
+        with pytest.raises(ValueError, match="a replay keeps"):
+            reference.project(case, result)
+    assert Z3.version == case.story.version
 
 
 def test_survey_exports_a_layout_for_each_story(tmp_path, monkeypatch):

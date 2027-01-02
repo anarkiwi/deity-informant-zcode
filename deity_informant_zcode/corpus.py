@@ -179,10 +179,13 @@ def _layout(version, items, base, labels):
     return bytes(out), found
 
 
-def story(version, items, *, objects=(), abbreviations=(), data=b"", alphabet=b""):
+def story(  # pylint: disable=too-many-arguments,too-many-locals
+    version, items, *, objects=(), abbreviations=(), data=b"", alphabet=b"", words=b""
+):
     """Assemble a story whose execution starts at the label ``main``.
 
-    ``data`` is dynamic memory at the label ``data``. ``abbreviations`` are packed strings.
+    ``data`` is dynamic memory at the label ``data``. ``abbreviations`` are packed strings,
+    and ``words`` is a whole dictionary.
     """
     places = {"globals": 0x40}
     body = bytearray(0x40 + 480)
@@ -202,7 +205,7 @@ def story(version, items, *, objects=(), abbreviations=(), data=b"", alphabet=b"
     places["alphabet"] = len(body) if alphabet else 0
     body += alphabet
     places["dictionary"] = len(body)
-    body += bytes((0, 7 if version == 3 else 9, 0, 0))
+    body += words or bytes((0, 7 if version == 3 else 9, 0, 0))
     body += bytes(-len(body) % 8)
     base = len(body)
     _, found = _layout(version, items, base, None)
@@ -240,15 +243,19 @@ def story(version, items, *, objects=(), abbreviations=(), data=b"", alphabet=b"
 
 
 @dataclass(frozen=True, slots=True)
-class Case:
-    """A story run from its start to ``stop`` with scripted host answers."""
+class Case:  # pylint: disable=too-many-instance-attributes
+    """A story run from its start until it quits or its script is over, with the lines, keys
+    and random draws that its host gives. ``limit`` bounds the instructions of a turn, and
+    ``steps`` the steps of a run on the provider, which takes several for some instructions.
+    """
 
     name: str
     story: Story
-    stop: int
-    inputs: bytes = b""
+    lines: tuple[str, ...] = ()
+    keys: tuple[int, ...] = ()
     draws: tuple[int, ...] = ()
     limit: int = 100_000
+    steps: int = 10_000_000
     stack_bytes: int = 4096
 
     @property
