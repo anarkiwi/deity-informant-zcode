@@ -9,6 +9,7 @@ from llvm_irbridge import execute
 
 from .lowering import PRINTS, STOPS
 from .provider import story_image
+from .semantic import semantic_data
 
 try:
     from deity_informant_ir import structured as di
@@ -194,6 +195,8 @@ def convert(module, image=None, *, decoder="dezorkify"):
     if any(op.name == "z.print" and op.prop("at") is not None for op in module.walk()):
         strings = _strings(image or data, decoder)
     functions = tuple(_function(fn, data, strings) for fn in module.regions[0][0].ops)
+    if version == 3 and data[8:10] != b"\0\0":
+        attrs["zcode_data"] = semantic_data(image or data, functions)
     entry = module.prop("z.entry")
     if not entry:
         raise ValueError("missing Z-code program entry")

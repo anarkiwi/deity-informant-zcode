@@ -2,7 +2,7 @@
 
 Recover standard MLIR from Z-machine versions 3–8 using dezorkify, llvm-irbridge and Deity Informant. Export DI word SSA, structured C, source locations and an optional Deity Informant memory snapshot.
 
-Requires Linux, Python 3.12+, LLVM/MLIR 22, `irbridge-read`, `dezorkify` and its matching Z dialect plugin. See [setup and output contracts](docs/backend.md).
+Requires Linux, Python 3.12+, LLVM/MLIR 22, `irbridge-read`, `dezorkify` and its matching Z dialect plugin. V3 word SSA also requires the matching dezorkify Python extension with `Program.text`. See [setup and output contracts](docs/backend.md).
 
 ```sh
 python -m pip install '.[structured]'

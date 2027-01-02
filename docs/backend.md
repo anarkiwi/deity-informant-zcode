@@ -17,6 +17,8 @@ export PATH="$PWD/build:$PATH"
 
 Build the Z plugin from the decoder checkout with `mlir/build.sh out/dialect`. Set `Z_PLUGIN` to the absolute path of its `out/dialect/z.so` and put the corresponding `dezorkify` on PATH. Use `--decoder` to select another executable or `--llvm` for the LLVM bin directory.
 
+For V3 structured exports also install the matching Python extension with `python -m pip install /path/to/dezorkify`. The published dezorkify 0.3.0 wheel lacks `Program.text`. Use a checkout containing this API.
+
 ## Recovery
 
 ```sh
@@ -43,6 +45,8 @@ The binary image remains separate from the standard MLIR and its sidecar. To ini
 ```sh
 deity-informant-zcode story.z5 out/ssa --z "$Z_PLUGIN" --structured-only
 ```
+
+V3 stories with a dictionary include a deterministic JSON object in `json.loads(program.attrs["zcode_data"])`. The `map`, `objects`, `dictionary` and `abbreviations` fields follow dezorkify's `info --json` schema. Optional `errors` records preserve decoder findings. Property `defaults` start at property one. The `separators` array retains the dictionary separator bytes in source order. Each record in `strings` has a byte address, encoded length and decoded text. This includes adjacent strings in every audited text region, independent of direct references. Inline text is on print operations. The `routines` array maps symbols with a source routine header to its byte address. The `tables` array identifies spans by address, length and decoder kind (`table`, `data` or `unexplained`). Read their bytes from the initial data region. A span may contain multiple tables and does not imply an element type.
 
 Use `--structured-only` for standalone recovery or `--structured` to add this file to the standard bundle. A separate process can read the file with only the generic IR package.
 
