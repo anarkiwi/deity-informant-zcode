@@ -56,5 +56,6 @@ def test_inline():
     program = layout_ir.convert(image)
     text, halt = program.functions[0].blocks[0].ops
     assert text.kind == "print_text" and text.text == "abc"
+    assert text.attrs["phrases"] == ""
     assert text.pc + text.size == halt.pc
     assert program.data == (ir.Data(0, image[:768]),)

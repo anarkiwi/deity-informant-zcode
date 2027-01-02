@@ -9,6 +9,8 @@ from tqdm import tqdm
 
 from deity_informant_ir import layout as ir
 from deity_informant_ir.structured import Data
+from .literal import choices
+from .recovery import recover, remaining
 
 KINDS = {
     "je": "eq",
@@ -137,7 +139,11 @@ def _op(ins, image):
         ins["text"],
         ins["call"],
         tuple(ins["successors"]),
-        dict(form=form),
+        (
+            dict(form=form, phrases=choices(image[pc + 1 : pc + size]))
+            if name in ("print", "print_ret")
+            else dict(form=form)
+        ),
     )
 
 
@@ -178,12 +184,16 @@ def _regions(functions, image, issues):
         yield Data(end, image[end:])
 
 
-def _issues(listing, audit):
+def _issues(listing, audit, data):
+    starts = [d.address for d in data]
+    for item in audit["unexplained"]:
+        for at, length in remaining(item, data, starts):
+            yield ir.Issue("unexplained", at, length, json.dumps(item, sort_keys=True))
     for item in listing["unresolved"]:
         yield ir.Issue("indirect", item["pc"], 0, KINDS.get(item["op"], item["op"]))
     for item in listing["errors"]:
         yield ir.Issue("decode", item["pc"], 0, item["error"])
-    for key in ("conflicts", "unexplained", "stranded_routines", "stranded_texts"):
+    for key in ("conflicts", "stranded_routines", "stranded_texts"):
         for item in audit[key]:
             yield ir.Issue(
                 key, item["address"], item["length"], json.dumps(item, sort_keys=True)
@@ -195,6 +205,7 @@ def convert(image):
     story = import_module("dezorkify").Program(image, compiled=False)
     listing = story.disasm()
     audit = story.audit()
+    issues = recover(story, image, audit, listing)
     info = story.info()
     functions = tuple(
         ir.Function(
@@ -206,8 +217,8 @@ def convert(image):
         )
         for fn in listing["routines"]
     )
-    issues = list(_issues(listing, audit))
     data = tuple(_regions(functions, image, issues))
+    issues.extend(_issues(listing, audit, data))
     attrs = dict(
         architecture="zcode",
         sha256=story.sha256,
