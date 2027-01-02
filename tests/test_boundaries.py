@@ -12,6 +12,7 @@ TOOLS = ("mlir-opt", "mlir-translate", "clang", "gcc", "dezorkify ")
 PUBLIC = {
     "assembly",
     "corpus",
+    "host",
     "layout_ir",
     "literal",
     "provider",
@@ -47,6 +48,19 @@ def test_package_imports_no_lifter_compiler_or_process():
         for path, tree in _trees()
         for name in _imports(tree)
         if name.split(".")[0] in FORBIDDEN
+    }
+    assert not found
+
+
+def test_tests_and_tools_import_no_lifter_or_compiler():
+    """Tests and tools import no lifter or compiler."""
+    roots = [Path(__file__).parent, Path(__file__).parents[1] / "tools"]
+    found = {
+        (path.name, name)
+        for root in roots
+        for path in sorted(root.glob("*.py"))
+        for name in _imports(ast.parse(path.read_text(encoding="utf8")))
+        if name.split(".")[0] in FORBIDDEN - {"subprocess"}
     }
     assert not found
 

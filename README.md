@@ -21,6 +21,6 @@ assert instruction.operations[-1].aux == 0x1013
 
 [Main Deity Informant](https://github.com/anarkiwi/deity-informant/blob/main/docs/instruction-programs.md)
 lifts these effects to a graph, MLIR and C. The [provider guide](docs/provider.md) covers the
-projection, the host ports, unsupported instructions, the component boundary and the tests.
+projection, the host and its ports, the component boundary and the tests.
 Install the `reference` extra for replay on the dezorkify virtual machine and the `layout` extra
 for layout export.

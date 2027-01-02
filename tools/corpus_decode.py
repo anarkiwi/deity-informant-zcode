@@ -1,7 +1,8 @@
 """Decode every instruction that dezorkify disassembles in a directory of stories.
 
-Each instruction becomes effects, or is counted under its opcode as unsupported. An instruction
-whose effects disagree with the disassembly about its name or length is a mismatch.
+Each instruction becomes effects that keep the invariants of the contract, or is counted under
+its opcode as unsupported or with its error. An instruction whose effects disagree with the
+disassembly about its length is a mismatch.
 """
 
 import argparse
@@ -11,7 +12,7 @@ import json
 from pathlib import Path
 
 import dezorkify as dz
-from deity_informant_ir import Address, Site
+from deity_informant_ir import reference
 from tqdm import tqdm
 
 from deity_informant_zcode import ZMachine
@@ -37,9 +38,7 @@ def survey(path):
         pc, size = ins["pc"], ins["next"] - ins["pc"]
         found["longest"] = max(found["longest"], size)
         try:
-            effects = provider.effects(
-                Site(Address("m", pc), "flat", 0), data[pc : pc + provider.fetch_bytes]
-            )
+            effects = reference.decode(provider, data, pc).instruction
         except NotImplementedError:
             found[f"unsupported {ins['op']}"] += 1
             continue

@@ -1,4 +1,4 @@
-The Z-code lowering and synthetic tests adapt portions of invisisolver
-tools/state from revision 6b2f64d2e941cce74e8dfb87f7ab6108a479f8c8.
-https://github.com/anarkiwi/invisisolver
+The opcode encoding table adapts fields of dezorkify src/opcode.rs from
+revision f12b6b4.
+https://github.com/anarkiwi/dezorkify
 Apache License 2.0

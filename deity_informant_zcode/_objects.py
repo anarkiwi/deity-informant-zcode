@@ -46,7 +46,7 @@ class Objects:
         if self.small:
             self.b.store(address, part(value, 0))
         else:
-            self.b.put_word(address, value)
+            self.b.store(address, value)
 
     def first_property(self, number):
         """The address of an object's property table and of its first entry."""
@@ -62,33 +62,42 @@ class Objects:
         if self.small:
             return b.mask(first, 31), b.add(b.shift(first, -5), 1), const(1, 1)
         two = b.shift(first, -7)
-        short = b.add(b.mask(b.shift(first, -6), 1), 1)
-        second = first if before else b.load(b.select(two, b.add(at, 1), at))
-        long = b.mask(second, 63)
-        long = b.select(b.equal(long, const(0, 1)), const(64, 1), long)
-        return b.mask(first, 63), b.select(two, long, short), b.add(two, 1)
+        length = b.temp(1)
+        b.move(length, b.add(b.mask(b.shift(first, -6), 1), 1))
+        with b.when(two):
+            second = first if before else b.load(b.add(at, 1))
+            b.move(length, b.add(b.mask(b.add(second, -1), 63), 1))
+        return b.mask(first, 63), length, b.add(two, 1)
 
 
 def _attribute(b, ins, v):
+    """An attribute of an object. Object 0 and attributes past the last have none."""
     objects = Objects(b)
-    address = b.add(objects.entry(v[0]), b.shift(v[1], -3))
-    bit = b.op(O.INT_RIGHT, const(0x80, 1), b.mask(v[1], 7))
-    value = b.load(address)
-    if ins.name == "test_attr":
-        return ins.jump(b, b.differs(b.op(O.INT_AND, value, bit), const(0, 1)))
-    if ins.name == "set_attr":
-        b.store(address, b.op(O.INT_OR, value, bit))
-    else:
-        b.store(address, b.op(O.INT_AND, value, b.op(O.INT_XOR, bit, 0xFF)))
-    return None
+    known = b.both(
+        b.differs(v[0], const(0)), b.less(v[1], const(32 if objects.small else 48))
+    )
+    found = b.zero()
+    with b.when(known):
+        address = b.add(objects.entry(v[0]), b.shift(v[1], -3))
+        bit = b.op(O.INT_RIGHT, const(0x80, 1), b.mask(v[1], 7))
+        value = b.load(address)
+        if ins.name == "test_attr":
+            b.move(found, b.differs(b.op(O.INT_AND, value, bit), const(0, 1)))
+        elif ins.name == "set_attr":
+            b.store(address, b.op(O.INT_OR, value, bit))
+        else:
+            b.store(address, b.op(O.INT_AND, value, b.op(O.INT_XOR, bit, 0xFF)))
+    return ins.jump(b, found) if ins.name == "test_attr" else None
 
 
 def _relative(b, ins, v):
+    """A relative of an object, which is 0 for object 0."""
     objects = Objects(b)
     offset = {"get_sibling": objects.fields.sibling, "get_child": objects.fields.child}
-    found = objects.link(
-        objects.entry(v[0], offset.get(ins.name, objects.fields.parent))
-    )
+    found = b.zero(2)
+    with b.when(b.differs(v[0], const(0))):
+        field = objects.entry(v[0], offset.get(ins.name, objects.fields.parent))
+        b.move(found, objects.link(field))
     if ins.name == "jin":
         return ins.jump(b, b.equal(found, v[1]))
     ins.result(b, found)
@@ -105,21 +114,23 @@ def _length(b, ins, v):
 def _move(b, ins):
     """Unlink an object, one sibling in each step with the link to test in X, then place it."""
     first = fresh(b)
-    v = ins.values(b, first)
+    v = ins.latched(b, first)
     objects = Objects(b)
     moved = v[0]
-    parent = objects.link(objects.entry(moved, objects.fields.parent))
-    orphan = b.equal(parent, const(0))
+    with b.when(b.join(*(b.equal(value, const(0)) for value in v))):
+        b.leave()
     sibling = objects.entry(moved, objects.fields.sibling)
-    link = b.select(
-        first, b.select(orphan, sibling, objects.entry(parent, objects.fields.child)), X
-    )
-    current = objects.link(link)
-    hit = b.join(b.equal(current, moved), orphan)
-    b.move(X, objects.entry(current, objects.fields.sibling))
-    b.move(PHASE, b.invert(hit))
-    b.leave(b.invert(hit), b.pc)
-    objects.set_link(link, objects.link(sibling))
+    parent = objects.link(objects.entry(moved, objects.fields.parent))
+    with b.when(first):
+        b.move(X, objects.entry(parent, objects.fields.child))
+        b.move(PHASE, const(1, 1))
+    with b.when(b.differs(parent, const(0))):
+        current = objects.link(X)
+        with b.when(b.differs(current, moved)):
+            b.move(X, objects.entry(current, objects.fields.sibling))
+            b.again()
+        objects.set_link(X, objects.link(sibling))
+    b.move(PHASE, const(0, 1))
     if ins.name == "remove_obj":
         objects.set_link(objects.entry(moved, objects.fields.parent), const(0))
         objects.set_link(sibling, const(0))
@@ -130,41 +141,66 @@ def _move(b, ins):
     objects.set_link(objects.entry(moved, objects.fields.parent), v[1])
 
 
+def _get(b, found, default, data, length):
+    """The value of a property, or its default where the object has none."""
+    value = b.zero(2)
+    with b.unless(found):
+        b.move(value, b.word(default))
+    with b.when(found):
+        one = b.equal(length, const(1, 1))
+        with b.when(one):
+            b.move(value, b.load(data))
+        with b.unless(one):
+            b.move(value, b.word(data))
+    return value
+
+
+def _put(b, value, data, length):
+    one = b.equal(length, const(1, 1))
+    with b.when(one):
+        b.store(data, part(value, 0))
+    with b.unless(one):
+        b.store(data, value)
+
+
 def _property(b, ins):
     """Search a property list, one entry in each step with its address in X."""
     first = fresh(b)
-    v = ins.values(b, first)
+    v = ins.latched(b, first)
     objects = Objects(b)
     wanted = v[1]
-    at = b.select(first, objects.first_property(v[0])[1], X)
-    number, length, head = objects.size(at)
+    if ins.name == "put_prop":
+        with b.when(b.equal(v[0], const(0))):
+            b.leave()
+    with b.when(first):
+        b.move(X, objects.first_property(v[0])[1])
+        b.move(PHASE, const(1, 1))
+    number, length, head = objects.size(X)
     number = b.zext(number, 2)
-    data = b.add(at, b.zext(head, 2))
+    data = b.add(X, b.zext(head, 2))
     following = b.add(data, b.zext(length, 2))
     go = b.less(wanted, number)
     start = b.equal(wanted, const(0))
     if ins.name == "get_next_prop":
         go = b.both(go, b.invert(start))
-    b.move(X, following)
-    b.move(PHASE, go)
-    b.leave(go, b.pc)
+    with b.when(go):
+        b.move(X, following)
+        b.again()
+    b.move(PHASE, const(0, 1))
     found = b.equal(number, wanted)
-    one = b.equal(length, const(1, 1))
     if ins.name == "get_next_prop":
-        ins.result(b, b.zext(objects.size(b.select(start, at, following))[0], 2))
+        next_ = b.temp(2)
+        b.move(next_, number)
+        with b.unless(start):
+            b.move(next_, objects.size(following)[0])
+        ins.result(b, next_)
     elif ins.name == "get_prop_addr":
         ins.result(b, b.mul(data, b.zext(found, 2)))
     elif ins.name == "get_prop":
         default = b.add(b.add(objects.table, -2), b.shift(wanted, 1))
-        address = b.select(found, data, default)
-        one = b.both(one, found)
-        high = b.load(address)
-        low = b.load(b.select(one, address, b.add(address, 1)))
-        word = b.join(b.shift(b.zext(high, 2), 8), b.zext(low, 2))
-        ins.result(b, b.select(one, b.zext(high, 2), word))
+        ins.result(b, _get(b, found, default, data, length))
     else:
-        b.store(data, b.select(one, part(v[2], 0), part(v[2], 1)))
-        b.store(b.select(one, data, b.add(data, 1)), part(v[2], 0))
+        _put(b, v[2], data, length)
 
 
 PLAIN = {

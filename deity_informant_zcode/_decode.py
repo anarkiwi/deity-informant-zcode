@@ -8,7 +8,6 @@ from ._frames import ret
 from ._ir import LATCHES, PHASE, const
 from ._opcodes import DECODE
 
-TEXT_LIMIT = 4096
 CLASSES = {"TWO": 0, "ONE": 0x80, "ZERO": 0xB0, "VAR": 0xE0, "EXT": 0x100}
 
 
@@ -22,19 +21,21 @@ class Ins:
     store: int | None = None
     branch: tuple | None = None
 
-    def values(self, b, first=None):
-        """The operands in order. With ``first``, variables are read into latches where it
-        is set and a later step of the instruction takes the latches."""
-        out = []
-        for latch, (variable, item) in zip(LATCHES * 2, self.operands):
-            if not variable:
-                out.append(item)
-            elif first is None:
-                out.append(b.read(item))
-            else:
-                b.move(latch, b.select(first, b.read(item, first), latch))
-                out.append(latch)
-        return out
+    def values(self, b):
+        """The operands in order, with each variable read once."""
+        return [b.read(item) if variable else item for variable, item in self.operands]
+
+    def latched(self, b, first):
+        """The operands of an instruction that takes several steps: the step where ``first``
+        is set reads the variables into latches, which every step then takes."""
+        with b.when(first):
+            for latch, (variable, item) in zip(LATCHES, self.operands):
+                if variable:
+                    b.move(latch, b.read(item))
+        return [
+            latch if variable else item
+            for latch, (variable, item) in zip(LATCHES, self.operands)
+        ]
 
     def result(self, b, value):
         """Store a result in the instruction's variable, if it has one."""
@@ -107,8 +108,9 @@ def decode(b):
         if not first & 0x40:
             offset = ((offset << 8 | b.fetch().offset) ^ 0x2000) - 0x2000
         ins.branch = (bool(first & 0x80), offset)
-    while "T" in flags:
-        if b.fetch().offset & 0x80:
-            flags = ""
-        b.fetch()
+    if "T" in flags:
+        last = False
+        while not last:
+            last = b.peek(b.inline + 1) is not None and b.peek(b.inline) & 0x80
+            b.inline += 2
     return ins

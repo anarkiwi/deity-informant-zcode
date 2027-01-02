@@ -3,7 +3,7 @@ is stored, the argument and local counts, then the locals and the evaluation sta
 
 from deity_informant_ir import Op, Opcode as O
 
-from ._ir import FP, FRAME, SP, const
+from ._ir import DEPTH, FP, FRAME, SP, const
 
 LOCALS = 15
 
@@ -24,51 +24,55 @@ def enter(b, ins, values):
     """Open a frame for the routine that ``values`` starts with, unless it is 0."""
     packed, arguments = values[0], values[1:]
     if packed.space == "c" and not packed.offset:
-        if ins.store is not None:
-            b.write(ins.store, const(0))
+        ins.result(b, const(0))
         return None
     if packed.space != "c":
-        none = b.equal(packed, const(0))
-        if ins.store is not None:
-            b.write(ins.store, const(0), none)
-        b.leave(none)
+        with b.when(b.equal(packed, const(0))):
+            ins.result(b, const(0))
+            b.leave()
     routine = unpack(b, packed)
     frame = b.op(O.COPY, SP)
-    b.put_word(frame, const(b.fall, 4), "stack")
-    b.put_word(b.at(frame, 4), FP, "stack")
+    b.store(frame, const(b.fall, 4), "stack")
+    b.store(b.add(frame, 4), FP, "stack")
     record = (ins.store or 0, int(ins.store is None), len(arguments))
     for i, value in enumerate(record):
-        b.store(b.at(frame, 8 + i), const(value, 1), "stack")
+        b.store(b.add(frame, 8 + i), const(value, 1), "stack")
     count = b.load(routine)
-    b.store(b.at(frame, 11), count, "stack")
+    b.store(b.add(frame, 11), count, "stack")
     for i in range(LOCALS):
-        if i < len(arguments):
-            value = arguments[i]
-        elif b.version < 5:
-            declared = b.less(const(i, 1), count)
-            value = b.word(b.select(declared, b.at(routine, 1 + 2 * i), routine))
-        else:
-            value = const(0)
-        b.put_word(b.at(frame, FRAME + 2 * i), value, "stack")
+        with b.when(b.less(const(i, 1), count)):
+            if i < len(arguments):
+                value = arguments[i]
+            elif b.version < 5:
+                value = b.word(b.add(routine, 1 + 2 * i))
+            else:
+                value = const(0)
+            b.store(b.add(frame, FRAME + 2 * i), value, "stack")
     b.move(FP, frame)
+    b.adjust(DEPTH, 1)
     size = b.shift(b.zext(count), 1)
-    b.op(O.INT_ADD, b.at(frame, FRAME), size, dst=SP)
+    b.op(O.INT_ADD, b.add(frame, FRAME), size, dst=SP)
+    saved = const(b.fall, 4)
     if b.version < 5:
-        return Op(O.BRANCHIND, (b.add(b.at(routine, 1), size),))
+        return Op(O.CALLIND, (b.add(b.add(routine, 1), size), saved))
     if routine.space != "c":
-        return Op(O.BRANCHIND, (b.at(routine, 1),))
-    return Op(O.CALL, (const(b.fall, 4),), aux=routine.offset + 1)
+        return Op(O.CALLIND, (b.add(routine, 1), saved))
+    return Op(O.CALL, (saved,), aux=routine.offset + 1)
 
 
 def ret(b, value):
     """Close the frame at FP and give ``value`` to the variable its call named."""
     frame = b.op(O.COPY, FP)
     resume = b.word(frame, "stack", 4)
-    b.move(FP, b.word(b.at(frame, 4), "stack", 4))
-    variable = b.load(b.at(frame, 8), "stack")
-    kept = b.equal(b.load(b.at(frame, 9), "stack"), const(0, 1))
+    b.move(FP, b.word(b.add(frame, 4), "stack", 4))
+    variable = b.load(b.add(frame, 8), "stack")
+    kept = b.equal(b.load(b.add(frame, 9), "stack"), const(0, 1))
     b.move(SP, frame)
-    pushed = b.both(b.equal(variable, const(0, 1)), kept)
-    b.put_word(b.guarded(kept, b.slot(variable, SP)), value)
-    b.op(O.INT_ADD, SP, b.shift(b.zext(pushed), 1), dst=SP)
+    b.adjust(DEPTH, -1)
+    with b.when(kept):
+        top = b.equal(variable, const(0, 1))
+        with b.when(top):
+            b.push(value)
+        with b.unless(top):
+            b.store(b.slot(variable, SP), value)
     return Op(O.RETURN, (resume,))
