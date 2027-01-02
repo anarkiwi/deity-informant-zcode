@@ -1,20 +1,33 @@
-"""Recover standard MLIR and optionally structured C from Z-code."""
+"""Recover DI word SSA, standard MLIR and structured C from Z-code."""
 
 import argparse
 import json
 from pathlib import Path
 
 import deity_informant_ir as di
+from deity_informant_ir import structured as graph
 from llvm_irbridge import Toolchain
 from tqdm import tqdm
 
+from .structured import convert
 from .backend import decode, promote, recover, render
 from .provider import story_snapshot
 
 
 def export(
-    tools, source, output, *, decoder="dezorkify", pcode=False, c=False, snapshot=False
+    tools,
+    source,
+    output,
+    *,
+    decoder="dezorkify",
+    pcode=False,
+    c=False,
+    snapshot=False,
+    structured=False,
+    structured_only=False,
 ):
+    if structured_only and (c or snapshot):
+        raise ValueError("structured-only cannot include C or a snapshot")
     if snapshot and pcode:
         raise ValueError("a snapshot requires the original story")
     image = None if pcode else source.read_bytes()
@@ -22,6 +35,12 @@ def export(
     module = promote(tools, raw)
     if snapshot:
         data = di.encode(story_snapshot(module, image))
+    if structured or structured_only:
+        wire = graph.encode(convert(module, image, decoder=decoder))
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "structured.json").write_bytes(wire)
+        if structured_only:
+            return
     program = recover(tools, module, image)
     output.mkdir(parents=True, exist_ok=True)
     (output / "program.mlir").write_text(program.mlir, encoding="utf8")
@@ -51,8 +70,19 @@ def main():
         "--pcode", action="store_true", help="read dezorkify p-code directly"
     )
     parser.add_argument("--snapshot", action="store_true")
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument(
+        "--structured", action="store_true", help="also export DI word SSA"
+    )
+    formats.add_argument(
+        "--structured-only",
+        action="store_true",
+        help="export DI word SSA without standard MLIR",
+    )
     parser.add_argument("--c", action="store_true")
     args = parser.parse_args()
+    if args.structured_only and (args.c or args.snapshot):
+        parser.error("--structured-only cannot include --c or --snapshot")
     if args.output.exists() and (
         not args.output.is_dir() or any(args.output.iterdir())
     ):
@@ -68,6 +98,8 @@ def main():
             decoder=args.decoder,
             pcode=args.pcode,
             c=args.c,
+            structured=args.structured,
+            structured_only=args.structured_only,
             snapshot=args.snapshot,
         )
         bar.update()

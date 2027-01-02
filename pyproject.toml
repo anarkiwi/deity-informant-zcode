@@ -17,7 +17,7 @@ classifiers = [
 ]
 dependencies = [
     "deity-informant-emitc>=0.3,<0.4",
-    "deity-informant-ir>=0.1.1,<0.2",
+    "deity-informant-ir>=0.2,<0.3",
     "llvm-irbridge>=0.3,<0.4",
     "tqdm",
 ]

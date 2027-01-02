@@ -1,6 +1,6 @@
 # deity-informant-zcode
 
-Recover standard MLIR from Z-machine versions 3–8 using dezorkify, llvm-irbridge and Deity Informant. Export structured C, source locations and an optional Deity Informant memory snapshot.
+Recover standard MLIR from Z-machine versions 3–8 using dezorkify, llvm-irbridge and Deity Informant. Export DI word SSA, structured C, source locations and an optional Deity Informant memory snapshot.
 
 Requires Linux, Python 3.12+, LLVM/MLIR 22, `irbridge-read`, `dezorkify` and its matching Z dialect plugin. See [setup and output contracts](docs/backend.md).
 
@@ -8,6 +8,7 @@ Requires Linux, Python 3.12+, LLVM/MLIR 22, `irbridge-read`, `dezorkify` and its
 python -m pip install .
 deity-informant-zcode story.z5 out/story --z /path/to/z.so --c --snapshot
 mlir-opt-22 out/story/program.mlir -o /dev/null
+deity-informant-zcode story.z5 out/ssa --z /path/to/z.so --structured-only
 ```
 
 Use [the survey](docs/backend.md#survey) to verify a directory of story files without running them.

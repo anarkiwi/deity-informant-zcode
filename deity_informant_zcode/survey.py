@@ -7,18 +7,34 @@ from multiprocessing import get_context
 from pathlib import Path
 from subprocess import CalledProcessError
 
+from deity_informant_ir import structured
 from llvm_irbridge import Toolchain, execute
 from tqdm import tqdm
 
 from .backend import decode, promote, recover, render
+from .structured import convert
 
 
-def inspect(path, tools, plain, decoder):
+def inspect(path, tools, plain, decoder, structured_dir=None):
     row = {"story": path.name, "status": "decode"}
     try:
         source = decode(path, decoder)
         row["status"] = "promote"
         module = promote(tools, source)
+        if structured_dir is not None:
+            row["status"] = "structured"
+            graph = convert(module, path.read_bytes(), decoder=decoder)
+            encoded = structured.encode(graph)
+            row["status"] = "write"
+            (structured_dir / (path.name + ".json")).write_bytes(encoded)
+            row.update(
+                status="ok",
+                version=graph.attrs["version"],
+                sha256=graph.attrs["sha256"],
+                routines=len(graph.functions),
+                bytes=len(encoded),
+            )
+            return row
         names = ("push", "pop", "getvar", "setvar")
         operations = {"z." + name for name in names}
         row["frame_ops"] = sum(op.name in operations for op in module.walk())
@@ -75,6 +91,11 @@ def main():
     parser.add_argument("--llvm")
     parser.add_argument("--decoder", default="dezorkify")
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument(
+        "--structured-dir",
+        type=Path,
+        help="export DI word SSA instead of standard MLIR and C",
+    )
     args = parser.parse_args()
     paths = sorted(
         (p for p in args.directory.iterdir() if p.is_file()),
@@ -85,8 +106,13 @@ def main():
     tools = Toolchain.resolve(
         ["mlir-opt"], major=22, directory=args.llvm, plugins=[args.z]
     )
-    plain = Toolchain.resolve(["mlir-opt", "clang"], major=22, directory=args.llvm)
-    fields = "story status version sha256 routines poison loads stores frame_ops frame_calls dispatches residual_sites lines warnings error".split()
+    if args.structured_dir is not None:
+        args.structured_dir.mkdir(parents=True)
+        plain = None
+        fields = "story status version sha256 routines bytes error".split()
+    else:
+        plain = Toolchain.resolve(["mlir-opt", "clang"], major=22, directory=args.llvm)
+        fields = "story status version sha256 routines poison loads stores frame_ops frame_calls dispatches residual_sites lines warnings error".split()
     failed = 0
     with (
         args.output.open("x", encoding="utf8", newline="") as stream,
@@ -95,7 +121,9 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         futures = {
-            pool.submit(inspect, path, tools, plain, args.decoder): path
+            pool.submit(
+                inspect, path, tools, plain, args.decoder, args.structured_dir
+            ): path
             for path in paths
         }
         for future in tqdm(as_completed(futures), total=len(paths), unit="story"):
