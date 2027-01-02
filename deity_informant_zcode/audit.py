@@ -41,36 +41,37 @@ def compare(digest, strict, proposed):
         other = conditional[key]
         if op["name"] != other["name"]:
             raise ValueError("operation mismatch")
-        origin = dict(routine=key[0], pc=key[1], position=key[2])
+        origin = {"routine": key[0], "pc": key[1], "position": key[2]}
         if op["name"] == "z.dispatch":
             needs = proposed["needs"][other["needs"]] if "needs" in other else None
             sites.append(
-                dict(
+                {
                     **origin,
-                    strict=op.get("targets"),
-                    conditional=other.get("targets"),
-                    dependencies=needs,
-                    assumed=other.get("assumes", []),
-                )
+                    "strict": op.get("targets"),
+                    "conditional": other.get("targets"),
+                    "dependencies": needs,
+                    "assumed": other.get("assumes", []),
+                }
             )
         if "apart" in other or "ends" in other:
             obligations.append(
-                dict(
+                {
                     **origin,
-                    operation=op["name"],
-                    ends=other.get("ends", []),
-                    apart=[proposed["values"][i] for i in other.get("apart", [])],
-                )
+                    "operation": op["name"],
+                    "ends": other.get("ends", []),
+                    "apart": [proposed["values"][i] for i in other.get("apart", [])],
+                }
             )
-    return dict(sha256=digest, sites=sites, memory=obligations)
+    return {"sha256": digest, "sites": sites, "memory": obligations}
 
 
 def audit(tools, story, decoder):
+    """Analyze a story strictly and with tracked assumptions, then compare the facts."""
     raw = decode(story, decoder)
     results = []
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "facts.json"
-        for options in tqdm((dict(assume=""), dict(basis=True)), unit="analysis"):
+        for options in tqdm(({"assume": ""}, {"basis": True}), unit="analysis"):
             step = Pass("z-analyze", closed=True, facts=path, **options)
             MLIR.module(MLIR.function("mem2reg"), step).run(tools, raw)
             results.append(json.loads(path.read_bytes()))
@@ -79,6 +80,7 @@ def audit(tools, story, decoder):
 
 
 def main():
+    """Write the dispatch audit of a story file as JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("story", type=Path)
     parser.add_argument("output", type=Path)

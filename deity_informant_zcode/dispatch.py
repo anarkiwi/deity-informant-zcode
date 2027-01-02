@@ -9,6 +9,8 @@ from .packing import routine_terms
 
 @dataclass(frozen=True)
 class Target:
+    """A packed routine's symbol, default locals and whether it counts arguments."""
+
     symbol: str
     defaults: tuple[int, ...]
     counted: bool
@@ -76,7 +78,7 @@ def _read(values, load, story, evidence):
         return None
     if at >= story.layout["dynamic_end"]:
         number = int.from_bytes(story.data[at : at + 2], "big")
-        evidence.append(dict(immutable=at, word=number))
+        evidence.append({"immutable": at, "word": number})
         return number
     incoming = defaultdict(list)
     for block in values.blocks:
@@ -99,23 +101,25 @@ def _read(values, load, story, evidence):
             ):
                 continue
             if op.name not in ("z.set", "z.storeb", "z.storew"):
-                evidence.append(dict(barrier=op.name, location=op.where))
+                evidence.append({"barrier": op.name, "location": op.where})
                 return None
             dest = _address(values, op, base)
             if dest is None:
-                evidence.append(dict(alias=op.where, operation=op.name))
+                evidence.append({"alias": op.where, "operation": op.name})
                 return None
             width = 1 if op.name == "z.storeb" else 2
             if dest == at and width == 2:
-                evidence.append(dict(writer=op.where, address=at, value=op.args[0]))
+                evidence.append(
+                    {"writer": op.where, "address": at, "value": op.args[0]}
+                )
                 writers.add(op.args[0])
                 break
             if dest < at + 2 and dest + width > at:
-                evidence.append(dict(overlap=op.where, address=dest))
+                evidence.append({"overlap": op.where, "address": dest})
                 return None
         else:
             if block is values.blocks[0] or not incoming[block.name]:
-                evidence.append(dict(live_in=at))
+                evidence.append({"live_in": at})
                 return None
             work.extend((pred, len(pred.ops)) for pred in incoming[block.name])
     return sorted(writers) or None
@@ -139,7 +143,7 @@ def targets(values, root, story):
         elif op and op.name == "z.pop":
             block, index = values.where[id(op)]
             if not index or block.ops[index - 1].name != "z.push":
-                evidence.append(dict(open_value=value, source=op.name))
+                evidence.append({"open_value": value, "source": op.name})
                 return None, evidence
             work.append(block.ops[index - 1].args[0])
         elif op and op.name == "arith.select":
@@ -155,7 +159,7 @@ def targets(values, root, story):
                 work.extend(result)
         else:
             evidence.append(
-                dict(open_value=value, source=op.name if op else "parameter")
+                {"open_value": value, "source": op.name if op else "parameter"}
             )
             return None, evidence
     return sorted(numbers) or None, evidence
@@ -208,6 +212,7 @@ def _router(name, given, cases, known, residual):
 
 
 def specialize(module, story, metadata):
+    """Route each dispatch through a switch helper; return helpers and open arities."""
     funcs = module.regions[0][0].ops
     known, rejected = catalog(funcs, story.data)
     universe = (0, *sorted(known))
@@ -228,18 +233,18 @@ def specialize(module, story, metadata):
             key = (given, cases, residual)
             name = routes.setdefault(key, f"packed_call_{len(routes)}")
             sites.append(
-                dict(
-                    function=fn.prop("sym_name"),
-                    location=op.where,
-                    domain=domain,
-                    evidence=evidence,
-                    route=name,
-                )
+                {
+                    "function": fn.prop("sym_name"),
+                    "location": op.where,
+                    "domain": domain,
+                    "evidence": evidence,
+                    "route": name,
+                }
             )
             op.name = "func.call"
             op.props = "callee = @" + name
             op.attrs = ""
-    metadata["dispatch"] = dict(sites=sites, rejected=rejected, routes={})
+    metadata["dispatch"] = {"sites": sites, "rejected": rejected, "routes": {}}
     helpers = []
     extern = set()
     for (given, cases, residual), name in routes.items():
@@ -248,12 +253,14 @@ def specialize(module, story, metadata):
         if residual:
             extern.add(given)
         helpers.append(_router(name, given, cases, known, residual))
-        metadata["functions"][name] = dict(
-            address=None, basis="dispatch", undefined_slots=[]
-        )
-        metadata["dispatch"]["routes"][name] = dict(
-            given=given,
-            residual=residual,
-            targets={str(n): known[n].symbol if n else None for n in cases},
-        )
+        metadata["functions"][name] = {
+            "address": None,
+            "basis": "dispatch",
+            "undefined_slots": [],
+        }
+        metadata["dispatch"]["routes"][name] = {
+            "given": given,
+            "residual": residual,
+            "targets": {str(n): known[n].symbol if n else None for n in cases},
+        }
     return helpers, extern

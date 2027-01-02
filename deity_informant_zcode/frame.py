@@ -28,6 +28,8 @@ def depths(blocks):
 
 
 class Frame:
+    """Routine locals and evaluation stack held in per-slot allocations."""
+
     def __init__(self, builder, heights, count, fn):
         self.constants = {
             op.res[0]: op.int_prop("value") & 255
@@ -43,6 +45,7 @@ class Frame:
 
     @classmethod
     def analyze(cls, builder, fn, data):
+        """Return a frame for fn when its stack heights and local count are provable."""
         if fn.prop("z.explicit") not in ("depth", "name"):
             return None
         count = 0
@@ -57,6 +60,7 @@ class Frame:
         return cls(builder, heights, count, fn) if heights else None
 
     def slot(self, index, value=None):
+        """Load the indexed slot, or store value into it when given."""
         b = self.builder
         if index not in self.slots:
             self.slots[index] = b.op(
@@ -70,6 +74,7 @@ class Frame:
         return None
 
     def lower(self, op, args):
+        """Lower a push, pop or variable access to slot loads and stores."""
         b = self.builder
         if op.name == "z.push":
             self.height += 1
@@ -91,6 +96,7 @@ class Frame:
                 self.variable(op, args)
 
     def variable(self, op, args):
+        """Lower a variable access whose number is only known at run time."""
         b = self.builder
         number = b.binary("andi", args[0], 255)
         local, shared = b.block(), b.block()

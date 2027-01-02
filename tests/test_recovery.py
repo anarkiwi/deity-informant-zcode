@@ -9,24 +9,28 @@ from deity_informant_zcode.recovery import callbacks, recover, remaining
 
 def _fn(address, end, basis="candidate"):
     entry = address + 1
-    return dict(
-        entry=entry, address=address, basis=basis, code=[dict(pc=entry, next=end)]
-    )
+    return {
+        "entry": entry,
+        "address": address,
+        "basis": basis,
+        "code": [{"pc": entry, "next": end}],
+    }
 
 
 def _listing(*routines):
-    return dict(routines=list(routines), unresolved=[], errors=[])
+    return {"routines": list(routines), "unresolved": [], "errors": []}
 
 
 def _conflict(address, ground="named"):
-    return dict(address=address, ground=ground, conflict="call")
+    return {"address": address, "ground": ground, "conflict": "call"}
 
 
 def test_follow_named_calls():
+    """Grounded call targets replace covered candidates; conflicts raise issues."""
     image = bytes(160) + b"\x10" + bytes(39)
-    audit = dict(
-        length=len(image),
-        conflicts=[
+    audit = {
+        "length": len(image),
+        "conflicts": [
             _conflict(16),
             _conflict(80),
             _conflict(100),
@@ -36,12 +40,12 @@ def test_follow_named_calls():
             _conflict(160),
             _conflict(204),
         ],
-        spans=[
-            dict(address=0, kind="table"),
-            dict(address=64, kind="unexplained"),
-            dict(address=128, kind="text"),
+        "spans": [
+            {"address": 0, "kind": "table"},
+            {"address": 64, "kind": "unexplained"},
+            {"address": 128, "kind": "text"},
         ],
-    )
+    }
     root = _fn(32, 48, "decoded")
     keep = _fn(102, 110)
     listing = _listing(root, _fn(82, 84), keep)
@@ -51,8 +55,8 @@ def test_follow_named_calls():
         result = _listing(
             root, _fn(80, 90), _fn(100, 105), _fn(120, 128), _fn(130, 139)
         )
-        result["unresolved"] = [dict(pc=81, op="jump"), dict(pc=101, op="jump")]
-        result["errors"] = [dict(pc=139, error="unknown instruction")]
+        result["unresolved"] = [{"pc": 81, "op": "jump"}, {"pc": 101, "op": "jump"}]
+        result["errors"] = [{"pc": 139, "error": "unknown instruction"}]
         return result
 
     issues = recover(SimpleNamespace(disasm=disasm), image, audit, listing)
@@ -63,37 +67,39 @@ def test_follow_named_calls():
         _fn(120, 128, "referenced"),
         _fn(130, 139, "referenced"),
     ]
-    assert listing["unresolved"] == [dict(pc=81, op="jump")]
+    assert listing["unresolved"] == [{"pc": 81, "op": "jump"}]
     assert listing["errors"][0]["pc"] == 139
     assert [(i.kind, i.address) for i in issues] == [("competing_code", 101)]
 
 
 def test_residual_ranges():
+    """An unexplained range is clipped to the data regions it overlaps."""
     data = [Data(0, bytes(5)), Data(12, bytes(16)), Data(32, bytes(8))]
     starts = [d.address for d in data]
-    item = dict(address=2, length=32)
+    item = {"address": 2, "length": 32}
     assert list(remaining(item, data, starts)) == [(2, 3), (12, 16), (32, 2)]
-    assert not list(remaining(dict(address=8, length=2), data, starts))
+    assert not list(remaining({"address": 8, "length": 2}, data, starts))
 
 
 def _info(*words):
-    properties = [dict(data=value.to_bytes(2, "big")) for value in words]
-    return {"objects": [dict(properties=properties)], "map": {"high": 128}}
+    properties = [{"data": value.to_bytes(2, "big")} for value in words]
+    return {"objects": [{"properties": properties}], "map": {"high": 128}}
 
 
 def test_property_table():
+    """A property-table routine displaces the stranded candidate it overlaps."""
     image = bytearray(256)
     image[0] = 5
     image[64:76] = bytes.fromhex("0011 02 0020 0012 02 0030 0000")
-    audit = dict(
-        length=len(image),
-        conflicts=[],
-        stranded_routines=[dict(address=200)],
-        spans=[
-            dict(address=0, kind="header", length=64),
-            dict(address=64, kind="data", length=64),
+    audit = {
+        "length": len(image),
+        "conflicts": [],
+        "stranded_routines": [{"address": 200}],
+        "spans": [
+            {"address": 0, "kind": "header", "length": 64},
+            {"address": 64, "kind": "data", "length": 64},
         ],
-    )
+    }
     listing = _listing(_fn(128, 142), _fn(200, 206))
     listing["xrefs"] = {"strings": {}}
 
@@ -115,14 +121,25 @@ def test_property_table():
 
 
 def _body(address, **fields):
-    op = dict(pc=address + 1, next=address + 3, operands=[], store=None, successors=[])
+    op = {
+        "pc": address + 1,
+        "next": address + 3,
+        "operands": [],
+        "store": None,
+        "successors": [],
+    }
     op.update(fields)
-    return dict(
-        address=address, entry=address + 1, locals=[], code=[op], basis="decoded"
-    )
+    return {
+        "address": address,
+        "entry": address + 1,
+        "locals": [],
+        "code": [op],
+        "basis": "decoded",
+    }
 
 
 def test_single_property_callbacks():
+    """Property words become callbacks only for closed bodies clear of known code."""
     image = bytes([5]) + bytes(255)
     listing = _listing(_fn(128, 140))
     listing["xrefs"] = {"strings": {"208": [129]}}
@@ -152,6 +169,7 @@ def test_single_property_callbacks():
 
 
 def test_property_call_closure():
+    """A callback is kept only when every routine it calls is also valid."""
     image = bytes([5]) + bytes(255)
     listing = _listing(_fn(128, 140))
     listing["xrefs"] = {"strings": {}}

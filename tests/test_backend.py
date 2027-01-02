@@ -12,10 +12,12 @@ from deity_informant_zcode import backend, cli, survey
 
 @pytest.fixture(scope="module", name="tools")
 def llvm_tools():
+    """Resolve the LLVM tools once for the module."""
     return Toolchain.resolve(["mlir-opt", "clang"], major=22)
 
 
 def source(body, version=3, *, local_count=0):
+    """Return a p-code module around body for a blank story of the given version."""
     data = bytearray(12288)
     data[0] = version
     data[64] = local_count
@@ -29,6 +31,7 @@ def source(body, version=3, *, local_count=0):
 
 
 def function(name, arity, *, symbol=None, attrs="", result="i16"):
+    """Return a function wrapping a single z operation of the given arity."""
     args = [f"%a{i}" for i in range(arity)]
     signature = ", ".join(a + ":i16" for a in args)
     types = ", ".join(["i16"] * arity)
@@ -43,6 +46,7 @@ def function(name, arity, *, symbol=None, attrs="", result="i16"):
 
 
 def compile_and_run(tools, tmp_path, program, harness):
+    """Verify a program, render it to C and run it with a harness."""
     tools.run("mlir-opt", ["-o", "/dev/null"], program.mlir)
     code, locations = backend.render(tools, program)
     assert not any(
@@ -73,6 +77,7 @@ def compile_and_run(tools, tmp_path, program, harness):
 
 @pytest.mark.parametrize("version", [3, 5, 8])
 def test_objects(version, tools, tmp_path):
+    """Object tree, attribute and property lowering follows each version's layout."""
     functions = [
         function(name, 1) for name in ("parent", "child", "sibling", "proplen")
     ]
@@ -266,6 +271,7 @@ int main(void) {
 
 
 def test_words_and_tables(tools, tmp_path):
+    """Memory access, division, shifts, scan and copy compute or fault correctly."""
     funcs = [function(k, 2) for k in ("lsh", "ash", "div", "rem", "loadw", "loadb")]
     funcs += [function(k, 3, result="") for k in ("copy", "storeb", "storew")]
     funcs.append(function("scan", 4))
@@ -322,6 +328,7 @@ int main(void) {
 
 
 def test_runtime(tools):
+    """Host operations lower to named runtime calls and unknown ones are rejected."""
     raw = source("""
     func.func @events(%v:i16) -> i16 {
       "z.print"() {kind=0:i32, at=1234:i32} : () -> ()
@@ -354,6 +361,7 @@ def test_runtime(tools):
 
 
 def test_arguments(tools, tmp_path):
+    """A routine reading its argument count receives it as a leading parameter."""
     module = ir.parse(source("""
     func.func @count(%a:i16) -> i16 {
       %v="z.arguments"() : () -> i16 loc("story":123:1)
@@ -377,6 +385,7 @@ def test_arguments(tools, tmp_path):
 
 
 def test_cli(tools, tmp_path, monkeypatch):
+    """The command line and export write program files, a snapshot and a survey row."""
     body = "func.func @entry(%x:i16) -> i16 {return %x : i16}"
     pcode = tmp_path / "input.mlir"
     pcode.write_text(source(body), encoding="utf8")
@@ -415,6 +424,7 @@ def test_cli(tools, tmp_path, monkeypatch):
 
 
 def test_frame_aliases(tools, tmp_path):
+    """Indirect variable numbers alias promoted locals and stack slots."""
     body = """
     func.func @frame(%n:i16, %v:i16, %read:i16) -> i16 attributes {
         z.explicit = "name", z.address = 64 : i32} {
@@ -499,6 +509,7 @@ int main(void) {
     ],
 )
 def test_unproven_frame(tools, body):
+    """A frame without provable heights or locals keeps runtime stack calls."""
     raw = source(
         'func.func @fallback(%flag:i1,%v:i16) -> i16 attributes {z.explicit = "name"} {'
         + body
@@ -512,6 +523,7 @@ def test_unproven_frame(tools, body):
 
 
 def test_bounded_address(tools, tmp_path):
+    """An address loaded from a byte needs no second bounds check."""
     raw = source("""
     func.func @bounded(%p:i16) -> i16 {
       %zero = arith.constant 0 : i16
@@ -544,6 +556,7 @@ int main(void) {
 
 
 def test_deep_guards(tools, tmp_path):
+    """Guard nesting past the C block limit is rendered with gotos."""
     stores = "\n".join(
         f"%i{i} = arith.constant {i} : i16\n"
         f'"z.storew"(%i{i}, %p, %i{i}) : (i16, i16, i16) -> ()'

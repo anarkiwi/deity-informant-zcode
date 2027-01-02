@@ -20,13 +20,14 @@ class StoryImage:
 
     @property
     def layout(self) -> dict[str, int]:
-        return dict(
-            version=self.data[0],
-            objects=self._word(10),
-            globals_base=self._word(12),
-            dynamic_end=self._word(14),
-            limit=min(len(self.data), 65536),
-        )
+        """Header fields locating objects, globals and the memory regions."""
+        return {
+            "version": self.data[0],
+            "objects": self._word(10),
+            "globals_base": self._word(12),
+            "dynamic_end": self._word(14),
+            "limit": min(len(self.data), 65536),
+        }
 
     @property
     def initial_pc(self) -> int:

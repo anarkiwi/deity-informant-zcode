@@ -63,7 +63,10 @@ _NAMES.update(
 _NAMES.update(
     {
         "z." + name: name
-        for name in "print line key random div rem push pop arguments catch attr parent child sibling insert remove scan copy".split()
+        for name in (
+            "print line key random div rem push pop arguments catch"
+            " attr parent child sibling insert remove scan copy"
+        ).split()
     }
 )
 
@@ -93,6 +96,12 @@ def _kind(op):
     return _NAMES[op.name]
 
 
+def _halt(op):
+    if op.name == "z.jump":
+        return {"kind": "jump", "address": op.int_prop("address")}
+    return {"kind": "throw" if op.name == "z.throw" else STOPS[op.int_prop("kind")]}
+
+
 def _attrs(op, kind, strings):
     if kind == "print":
         attrs = {"kind": PRINTS[op.int_prop("kind")]}
@@ -103,28 +112,24 @@ def _attrs(op, kind, strings):
             attrs.update(address=address, text=strings[address])
         return attrs
     if kind == "system":
-        return dict(
-            name=op.prop("name"),
-            reads="reads" in op.properties,
-            writes="writes" in op.properties,
-        )
+        return {
+            "name": op.prop("name"),
+            "reads": "reads" in op.properties,
+            "writes": "writes" in op.properties,
+        }
     if kind == "halt":
-        if op.name == "z.jump":
-            return dict(kind="jump", address=op.int_prop("address"))
-        return dict(
-            kind="throw" if op.name == "z.throw" else STOPS[op.int_prop("kind")]
-        )
+        return _halt(op)
     if kind == "constant":
-        return dict(value=op.int_prop("value") & 65535)
+        return {"value": op.int_prop("value") & 65535}
     if kind == "call":
         given = (
             op.int_prop("z.given") if op.prop("z.given") is not None else len(op.args)
         )
-        return dict(callee=op.prop("callee").removeprefix("@"), given=given)
+        return {"callee": op.prop("callee").removeprefix("@"), "given": given}
     if kind in ("global_read", "global_write"):
-        return dict(index=op.int_prop("variable") - 16)
+        return {"index": op.int_prop("variable") - 16}
     if kind == "set_attr":
-        return dict(has=op.prop("has") == "true")
+        return {"has": op.prop("has") == "true"}
     return {}
 
 

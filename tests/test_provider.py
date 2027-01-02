@@ -35,13 +35,18 @@ def _module(data, *, source=None, literal=None):
 
 
 def test_snapshot():
+    """A snapshot holds the logical story bytes, entry and immutable span."""
     data = _image(length=32)
     source = data + b"trailing file bytes"
     module = _module(data, source=source)
     assert story_image(module).sha256 is None
-    assert story_image(module, source).layout == dict(
-        version=5, objects=64, globals_base=80, dynamic_end=96, limit=128
-    )
+    assert story_image(module, source).layout == {
+        "version": 5,
+        "objects": 64,
+        "globals_base": 80,
+        "dynamic_end": 96,
+        "limit": 128,
+    }
     snapshot = story_snapshot(module, source)
     assert di.decode(di.encode(snapshot)) == snapshot
     assert snapshot.scope.entries == (di.Entry(di.Address("story", 80), ()),)
@@ -57,6 +62,7 @@ def test_snapshot():
 
 @pytest.mark.parametrize("version,pc,entry", [(3, 75, 75), (6, 15, 85), (7, 70, 70)])
 def test_entry(version, pc, entry):
+    """The initial PC follows the version's encoding of the header field."""
     data = _image(version=version, pc=pc, dynamic=128)
     module = _module(data, literal=str([*data[:-1], -1]))
     snapshot = story_snapshot(module, data, label="raw")
@@ -66,6 +72,7 @@ def test_entry(version, pc, entry):
 
 
 def test_high_memory():
+    """Stories above 64K keep all bytes while the layout limit stays at 65536."""
     data = _image(version=8, size=65544, length=8193)
     module = _module(data)
     assert story_image(module).layout["limit"] == 65536
@@ -83,11 +90,13 @@ def test_high_memory():
     ],
 )
 def test_invalid_header(data, reason):
+    """Header fields inconsistent with the image are rejected."""
     with pytest.raises(ValueError, match=reason):
         story_snapshot(_module(data), data)
 
 
 def test_invalid_pairing():
+    """A source file not matching the module's bytes or digest is rejected."""
     data = _image()
     other = data[:-1] + bytes([0])
     with pytest.raises(ValueError, match="z.sha256"):
@@ -103,6 +112,7 @@ def test_invalid_pairing():
 
 
 def test_invalid_attributes():
+    """Attributes that contradict or malform the byte vector are rejected."""
     data = _image()
     module = _module(data)
     module.props = module.props.replace("z.version = 5", "z.version = 3")

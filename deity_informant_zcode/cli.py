@@ -25,6 +25,7 @@ def export(
     structured=False,
     structured_only=False,
 ):
+    """Write the requested recovery artifacts for a story or p-code file to output."""
     if structured_only and (c or snapshot):
         raise ValueError("structured-only cannot include C or a snapshot")
     if snapshot and pcode:
@@ -57,6 +58,7 @@ def export(
 
 
 def main():
+    """Parse the command line and export one story."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
@@ -89,7 +91,7 @@ def main():
     tools = Toolchain.resolve(
         ["mlir-opt"], major=22, directory=args.llvm, plugins=[args.z]
     )
-    with tqdm(total=1, unit="story", desc=args.source.name) as bar:
+    with tqdm(total=1, unit="story", desc=args.source.name) as progress:
         export(
             tools,
             args.source,
@@ -101,7 +103,7 @@ def main():
             structured_only=args.structured_only,
             snapshot=args.snapshot,
         )
-        bar.update()
+        progress.update()
 
 
 if __name__ == "__main__":

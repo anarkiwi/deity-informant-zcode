@@ -12,11 +12,14 @@ HOST = frozenset("line key random catch throw getvar setvar push pop".split())
 
 
 class Lower(Objects):
+    """Lower z dialect operations to standard MLIR and runtime calls."""
+
     def __init__(self, layout):
         super().__init__(layout)
         self.counted = set()
 
     def arithmetic(self, op, args):
+        """Lower signed division, remainder and the two variable shifts."""
         a, b = args
         if op.name in ("z.div", "z.rem"):
             self.guard(self.cmp("ne", b, 0))
@@ -46,6 +49,7 @@ class Lower(Objects):
         )
 
     def scan(self, op, args):
+        """Lower a table scan to a loop yielding the matching address or zero."""
         needle, base, count, form = args
         end = self.block("i16")
         end.args = [(op.res[0], "i16")]
@@ -73,6 +77,7 @@ class Lower(Objects):
         self.enter(end)
 
     def copy(self, args):
+        """Lower a table copy or zero fill to a byte loop."""
         src, dest, size = args
         neg = self.cmp("slt", size, 0)
         count = self.select(neg, self.binary("subi", self.num(0), size), size)
@@ -97,6 +102,7 @@ class Lower(Objects):
         self.enter(end)
 
     def operation(self, op, frame):
+        """Lower one operation into the current block."""
         self.site = op.where
         if op.name == "func.call" and op.prop("callee")[1:] in self.counted:
             given = (
@@ -129,6 +135,7 @@ class Lower(Objects):
             self.runtime(op, name, args)
 
     def runtime(self, op, name, args):
+        """Lower an operation to a call of its vm_ runtime function."""
         if name == "print":
             name = "print_" + PRINTS[op.int_prop("kind")]
             if op.prop("at") is not None:
@@ -148,6 +155,7 @@ class Lower(Objects):
             self.op("func.return", [self.num(0)], [])
 
     def convert(self, module, data, helpers):
+        """Rewrite every function in module and return standard MLIR text."""
         module.props = module.attrs = ""
         funcs = module.regions[0][0].ops
         self.counted = {

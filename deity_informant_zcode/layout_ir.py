@@ -147,11 +147,12 @@ def _op(ins, image):
         ins["call"],
         tuple(ins["successors"]),
         (
-            dict(
-                form=form, phrases=choices(image[pc + 1 : pc + size], _alphabet(image))
-            )
+            {
+                "form": form,
+                "phrases": choices(image[pc + 1 : pc + size], _alphabet(image)),
+            }
             if name in ("print", "print_ret")
-            else dict(form=form)
+            else {"form": form}
         ),
     )
 
@@ -229,11 +230,11 @@ def convert(image):
     )
     data = tuple(_regions(functions, image, issues))
     issues.extend(_issues(listing, audit, data))
-    attrs = dict(
-        architecture="zcode",
-        sha256=story.sha256,
-        abbreviations=json.dumps(info["abbreviations"]),
-    )
+    attrs = {
+        "architecture": "zcode",
+        "sha256": story.sha256,
+        "abbreviations": json.dumps(info["abbreviations"]),
+    }
     program = ir.Program(
         story.version,
         listing["initial_pc"],
@@ -248,24 +249,26 @@ def convert(image):
 
 
 def export(path, output):
+    """Write the encoded layout of the story at path and return a summary row."""
     program = convert(path.read_bytes())
     wire = ir.encode(program)
     with output.open("xb") as stream:
         stream.write(wire)
-    return dict(
-        story=path.name,
-        status="ok",
-        version=program.version,
-        sha256=program.attrs["sha256"],
-        routines=len(program.functions),
-        bytes=len(wire),
-        issues=len(program.issues),
-        overlap=sum(i.kind == "overlap" for i in program.issues),
-        unexplained=sum(i.length for i in program.issues if i.kind == "unexplained"),
-    )
+    return {
+        "story": path.name,
+        "status": "ok",
+        "version": program.version,
+        "sha256": program.attrs["sha256"],
+        "routines": len(program.functions),
+        "bytes": len(wire),
+        "issues": len(program.issues),
+        "overlap": sum(i.kind == "overlap" for i in program.issues),
+        "unexplained": sum(i.length for i in program.issues if i.kind == "unexplained"),
+    }
 
 
 def main():
+    """Export the physical layout of one story file."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)

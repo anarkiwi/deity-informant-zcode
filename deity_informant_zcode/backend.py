@@ -4,28 +4,29 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from deity_informant_emitc import Options, emit
-from llvm_irbridge import MLIR, execute, ir
+from llvm_irbridge import MLIR, PRINT, execute, ir
 
 from .dispatch import specialize
 from .lowering import Lower
 from .provider import story_image
 
-PRINT = ("--mlir-print-debuginfo", "--mlir-print-op-generic")
-
 
 @dataclass(frozen=True)
 class Program:
+    """Recovered standard MLIR text and the metadata describing its functions."""
+
     mlir: str
     metadata: dict
 
 
 def decode(path, decoder="dezorkify"):
+    """Return the decoder's p-code MLIR text for the story at path."""
     return execute([str(decoder), "pcode", str(Path(path).resolve())], "").stdout
 
 
 def promote(tools, pcode):
-    result = MLIR.module(MLIR.function("mem2reg")).run(tools, pcode, args=PRINT)
-    return ir.parse(result.stdout)
+    """Parse p-code into a module with stack slots promoted to SSA values."""
+    return tools.read(pcode, MLIR.module(MLIR.function("mem2reg")))
 
 
 def recover(tools, module, image=None):
@@ -36,19 +37,19 @@ def recover(tools, module, image=None):
     for fn in module.regions[0][0].ops:
         if fn.name != "func.func" or not fn.regions or not fn.regions[0]:
             raise ValueError("expected a p-code function definition")
-        functions[fn.prop("sym_name")] = dict(
-            address=fn.int_prop("z.address") if fn.prop("z.address") else None,
-            basis=fn.prop("z.basis"),
-            undefined_slots=[op.where for op in fn.walk() if op.name == "ub.poison"],
-        )
+        functions[fn.prop("sym_name")] = {
+            "address": fn.int_prop("z.address") if fn.prop("z.address") else None,
+            "basis": fn.prop("z.basis"),
+            "undefined_slots": [op.where for op in fn.walk() if op.name == "ub.poison"],
+        }
     if not functions:
         raise ValueError("empty p-code")
-    metadata = dict(
-        layout=story.layout,
-        entry=module.prop("z.entry"),
-        sha256=story.sha256,
-        functions=functions,
-    )
+    metadata = {
+        "layout": story.layout,
+        "entry": module.prop("z.entry"),
+        "sha256": story.sha256,
+        "functions": functions,
+    }
     helpers, extern = specialize(module, story, metadata)
     for arity in sorted(extern):
         lower.decls[f"vm_dispatch_{arity}"] = (["i16"] * (arity + 1), ["i16"])
@@ -113,6 +114,7 @@ def _deep(source):
 
 
 def render(tools, program):
+    """Return C source for a program and a map from C lines to source locations."""
     text, helpers = _presentation(tools, program.mlir)
     result = emit(text, options=Options(imported_data=True, preserve_loads=True))
     if not result.diagnostics and _deep(result.source):

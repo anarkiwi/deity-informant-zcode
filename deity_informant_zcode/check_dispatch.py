@@ -17,6 +17,48 @@ def _expect(ok, detail):
         raise ValueError(f"dispatch mismatch: {detail}")
 
 
+def _terms(data):
+    """Return the packed-key shift, routine base and first immutable address."""
+    version = data[0]
+    shift = {3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 3}[version]
+    base = int.from_bytes(data[40:42], "big") << 3 if version in (6, 7) else 0
+    return shift, base, int.from_bytes(data[14:16], "big")
+
+
+def _check_call(passed, original, data, params):
+    """Compare the arguments a case passes with the routine header's convention."""
+    version = data[0]
+    address = original.int_prop("z.address")
+    given = len(params)
+    count = min(data[address], 3 if version == 3 else 7)
+    _expect(
+        data[address] <= 15 and len(original.regions[0][0].args) == count,
+        "local count",
+    )
+    wanted = params[:count]
+    for i in range(given, count):
+        pos = address + 1 + i * 2
+        wanted.append(int.from_bytes(data[pos : pos + 2], "big") if version <= 4 else 0)
+    if any(op.name == "z.arguments" for op in original.walk()):
+        wanted.insert(0, given)
+    _expect(passed == wanted, "arguments")
+
+
+def _check_complete(actual, originals, data):
+    """Require a case for every routine whose address a packed key can name."""
+    shift, base, immutable = _terms(data)
+    for address, original in originals.items():
+        key = (address - base) >> shift
+        if (
+            immutable <= address < len(data)
+            and 0 < key <= 65535
+            and base + (key << shift) == address
+        ):
+            _expect(
+                actual.get(str(key)) == original.prop("sym_name"), "omitted routine"
+            )
+
+
 def _check_switch(fn, route, originals, data):
     blocks = fn.regions[0]
     args = [name for name, _ in blocks[0].args]
@@ -32,10 +74,7 @@ def _check_switch(fn, route, originals, data):
         "expected a packed-key switch",
     )
     labels = {b.name: b.ops for b in blocks}
-    version = data[0]
-    shift = {3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 3}[version]
-    base = int.from_bytes(data[40:42], "big") << 3 if version in (6, 7) else 0
-    immutable = int.from_bytes(data[14:16], "big")
+    shift, base, immutable = _terms(data)
     actual = {}
     for dest, _, case in switch.edges():
         ops = labels[dest]
@@ -63,35 +102,14 @@ def _check_switch(fn, route, originals, data):
             immutable <= address < len(data) and address in originals,
             "unmapped address",
         )
-        original = originals[address]
-        symbol = original.prop("sym_name")
+        symbol = originals[address].prop("sym_name")
         _expect(call.prop("callee") == "@" + symbol, "callee")
         actual[str(key)] = symbol
-        count = min(data[address], 3 if version == 3 else 7)
-        _expect(
-            data[address] <= 15 and len(original.regions[0][0].args) == count,
-            "local count",
+        _check_call(
+            [constants.get(x, x) for x in call.args], originals[address], data, args[1:]
         )
-        wanted = args[1 : count + 1]
-        for i in range(given, count):
-            pos = address + 1 + i * 2
-            wanted.append(
-                int.from_bytes(data[pos : pos + 2], "big") if version <= 4 else 0
-            )
-        if any(op.name == "z.arguments" for op in original.walk()):
-            wanted.insert(0, given)
-        _expect([constants.get(x, x) for x in call.args] == wanted, "arguments")
     _expect(actual == route["targets"] and "0" in actual, "case inventory")
-    for address, original in originals.items():
-        key = (address - base) >> shift
-        if (
-            immutable <= address < len(data)
-            and 0 < key <= 65535
-            and base + (key << shift) == address
-        ):
-            _expect(
-                actual.get(str(key)) == original.prop("sym_name"), "omitted routine"
-            )
+    _check_complete(actual, originals, data)
     return len(actual)
 
 
@@ -146,6 +164,7 @@ def check(source, image, text, metadata):
 
 
 def main():
+    """Check a bundle's dispatch switches against a fresh decode of its story."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("story", type=Path)
     parser.add_argument("bundle", type=Path)
@@ -153,16 +172,16 @@ def main():
     parser.add_argument("--decoder", default="dezorkify")
     args = parser.parse_args()
     tools = Toolchain.resolve(["mlir-opt"], major=22, plugins=[args.z])
-    with tqdm(total=2, unit="stage") as bar:
+    with tqdm(total=2, unit="stage") as progress:
         source = promote(tools, decode(args.story, args.decoder))
-        bar.update()
+        progress.update()
         result = check(
             source,
             args.story.read_bytes(),
             (args.bundle / "program.mlir").read_text(encoding="utf8"),
             json.loads((args.bundle / "program.json").read_bytes()),
         )
-        bar.update()
+        progress.update()
     print(json.dumps(result))
 
 

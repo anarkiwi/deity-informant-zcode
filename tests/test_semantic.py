@@ -9,6 +9,7 @@ from deity_informant_zcode import semantic
 
 
 def test_initial_data(monkeypatch):
+    """Semantic data lists objects, words, tables, routines, defaults and strings."""
     image = bytearray(256)
     image[64:66] = b"\x01\x02"
     image[150:153] = bytes([2, 44, 46])
@@ -19,21 +20,21 @@ def test_initial_data(monkeypatch):
             "properties": [{"id": 4, "address": 154, "data": [8]}],
         }
     ]
-    info = dict(
-        objects=objects,
-        dictionary=[{"address": 160, "text": "a", "data": [1]}],
-        abbreviations=["ab"],
-        map=dict(objects=64, dictionary=150),
-    )
-    table = dict(address=64, length=62, kind="table")
+    info = {
+        "objects": objects,
+        "dictionary": [{"address": 160, "text": "a", "data": [1]}],
+        "abbreviations": ["ab"],
+        "map": {"objects": 64, "dictionary": 150},
+    }
+    table = {"address": 64, "length": 62, "kind": "table"}
     spans = [
         table,
-        dict(address=200, length=2, kind="routine"),
-        dict(address=202, length=6, kind="text"),
+        {"address": 200, "length": 2, "kind": "routine"},
+        {"address": 202, "length": 6, "kind": "text"},
     ]
     texts = {202: ("abc", 204), 204: ("xyz", 208)}
     program = SimpleNamespace(
-        info=lambda: info, audit=lambda: dict(spans=spans), text=texts.__getitem__
+        info=lambda: info, audit=lambda: {"spans": spans}, text=texts.__getitem__
     )
 
     def decode(data, compiled):
@@ -53,8 +54,8 @@ def test_initial_data(monkeypatch):
     assert result["routines"] == [{"address": 200, "name": "code"}]
     assert result["defaults"] == [258] + [0] * 30
     assert result["strings"] == [
-        dict(address=202, length=2, text="abc"),
-        dict(address=204, length=4, text="xyz"),
+        {"address": 202, "length": 2, "text": "abc"},
+        {"address": 204, "length": 4, "text": "xyz"},
     ]
     texts[204] = ("xyz", 210)
     with pytest.raises(ValueError, match="text at 204"):
@@ -62,6 +63,7 @@ def test_initial_data(monkeypatch):
 
 
 def test_missing_decoder(monkeypatch):
+    """A decoder without text support is reported as a runtime error."""
     monkeypatch.setattr(
         semantic, "import_module", lambda _: SimpleNamespace(Program=object)
     )
