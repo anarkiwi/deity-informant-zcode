@@ -6,6 +6,7 @@ from pathlib import Path
 from deity_informant_emitc import Options, emit
 from llvm_irbridge import MLIR, execute, ir
 
+from .dispatch import specialize
 from .lowering import Lower
 from .provider import story_image
 
@@ -48,8 +49,18 @@ def recover(tools, module, image=None):
         sha256=story.sha256,
         functions=functions,
     )
-    standard = lower.convert(module)
-    folded = MLIR.module("canonicalize", "cse").run(tools, standard, args=PRINT)
+    helpers, extern = specialize(module, story, metadata)
+    for arity in sorted(extern):
+        lower.decls[f"vm_dispatch_{arity}"] = (["i16"] * (arity + 1), ["i16"])
+    standard = lower.convert(module, story.data, helpers)
+    folded = MLIR.module(
+        MLIR.function("mem2reg"),
+        "canonicalize",
+        "cse",
+        MLIR.function("int-range-optimizations"),
+        "canonicalize",
+        "cse",
+    ).run(tools, standard, args=PRINT)
     metadata.update(
         counted=sorted(lower.counted),
         runtime=sorted(lower.decls),
@@ -96,9 +107,20 @@ def _presentation(tools, text):
     return text, support
 
 
+def _deep(source):
+    """EmitC indents four spaces per block. C11 5.2.4.1 guarantees 127 nested blocks."""
+    return "\n" + "    " * 128 in source
+
+
 def render(tools, program):
     text, helpers = _presentation(tools, program.mlir)
     result = emit(text, options=Options(imported_data=True, preserve_loads=True))
+    if not result.diagnostics and _deep(result.source):
+        del result
+        result = emit(
+            text,
+            options=Options(imported_data=True, preserve_loads=True, structured=False),
+        )
     if result.diagnostics:
         raise ValueError(result.diagnostics)
     header = "\n".join(["#include <stdint.h>", "uint8_t ram[65536];", *helpers, ""])
