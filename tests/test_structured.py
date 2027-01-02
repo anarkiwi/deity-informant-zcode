@@ -53,6 +53,7 @@ def _source(body=_BODY, version=3):
     "version,factor,offsets", [(3, 2, (0, 0)), (6, 4, (16, 24)), (8, 8, (0, 0))]
 )
 def test_graph(version, factor, offsets):
+    """The structured graph carries packing terms, defaults, operations and edges."""
     source, image = _source(version=version)
     program = di.decode(di.encode(structured.convert(ir.parse(source), image)))
     assert program.entry == "main"
@@ -88,29 +89,30 @@ def test_graph(version, factor, offsets):
 
 
 def test_print(monkeypatch):
+    """Print operations carry decoded text and a missing string is rejected."""
     body = """func.func @main() -> i16 {
     "z.print"() <{kind=0:i32,at=76:i32}> : () -> ()
     "z.print"() <{kind=1:i32}> : () -> ()
     "z.stop"() <{kind=0:i32}> : () -> ()
     }"""
     source, image = _source(body)
-    records = [dict(pc=75, text='A "message"'), dict(pc=81, text=None)]
+    records = [{"pc": 75, "text": 'A "message"'}, {"pc": 81, "text": None}]
 
     def disasm(args, stdin):
         assert args[1] == "disasm" and args[-1] == "--json" and not stdin
         assert Path(args[2]).read_bytes() == image
         return SimpleNamespace(
             stdout=json.dumps(
-                dict(sha256=sha256(image).hexdigest(), routines=[dict(code=records)])
+                {"sha256": sha256(image).hexdigest(), "routines": [{"code": records}]}
             )
         )
 
     monkeypatch.setattr(structured, "execute", disasm)
     module = ir.parse(source)
     txt, line, halt = structured.convert(module).functions[0].blocks[0].ops
-    assert txt.attrs == dict(kind="text", text='A "message"', address=76)
-    assert line.attrs == dict(kind="line")
-    assert halt.kind == "halt" and halt.attrs == dict(kind="quit")
+    assert txt.attrs == {"kind": "text", "text": 'A "message"', "address": 76}
+    assert line.attrs == {"kind": "line"}
+    assert halt.kind == "halt" and halt.attrs == {"kind": "quit"}
     records.clear()
     with pytest.raises(ValueError, match="decoded text"):
         structured.convert(module)
@@ -125,12 +127,14 @@ def test_print(monkeypatch):
     ],
 )
 def test_reject(old, new, error):
+    """Unsupported operations, a missing entry and truncated defaults are rejected."""
     source, _ = _source()
     with pytest.raises(ValueError, match=error):
         structured.convert(ir.parse(source.replace(old, new)))
 
 
 def test_standalone(tmp_path):
+    """Structured-only export writes just the graph and refuses C output."""
     source = tmp_path / "source.mlir"
     source.write_text(
         _source("func.func @main() -> i16 { %x=arith.constant 1:i16 return %x:i16 }")[
@@ -167,6 +171,7 @@ def test_survey(tmp_path):
 
 
 def test_structured_requires_extra(monkeypatch):
+    """Conversion without the structured extra raises a clear error."""
     monkeypatch.setattr(structured, "di", None)
     with pytest.raises(RuntimeError, match=r"deity-informant-zcode\[structured\]"):
         structured.convert(None)

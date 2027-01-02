@@ -39,7 +39,7 @@ jobs:
       - name: Check formatting and lint
         run: |
           docker run --rm --network none -w /src "$IMAGE" black --check deity_informant_zcode tests
-          docker run --rm --network none -w /src "$IMAGE" pylint --disable=R,C deity_informant_zcode tests
+          docker run --rm --network none -w /src "$IMAGE" pylint deity_informant_zcode tests
       - name: Check duplicate behaviour
         run: docker run --rm --network none -w /src "$IMAGE" pysayme check --behaviour
       - name: Test installed wheel

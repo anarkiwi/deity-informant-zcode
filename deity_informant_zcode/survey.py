@@ -16,6 +16,7 @@ from .structured import encode_graph
 
 
 def inspect(path, tools, plain, decoder, structured_dir=None):
+    """Recover one story and return a result row naming the stage reached."""
     row = {"story": path.name, "status": "decode"}
     try:
         source = decode(path, decoder)
@@ -83,6 +84,7 @@ def inspect(path, tools, plain, decoder, structured_dir=None):
 
 
 def main():
+    """Survey every story in a directory into a CSV file."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
@@ -114,14 +116,20 @@ def main():
         )
     if args.layout_dir is not None:
         args.layout_dir.mkdir(parents=True)
-        fields = "story status version sha256 routines bytes issues overlap unexplained error".split()
+        fields = (
+            "story status version sha256 routines bytes issues overlap unexplained"
+            " error"
+        ).split()
     elif args.structured_dir is not None:
         args.structured_dir.mkdir(parents=True)
         plain = None
         fields = "story status version sha256 routines bytes error".split()
     else:
         plain = Toolchain.resolve(["mlir-opt", "clang"], major=22, directory=args.llvm)
-        fields = "story status version sha256 routines poison loads stores frame_ops frame_calls dispatches residual_sites lines warnings error".split()
+        fields = (
+            "story status version sha256 routines poison loads stores frame_ops"
+            " frame_calls dispatches residual_sites lines warnings error"
+        ).split()
     failed = 0
     with (
         args.output.open("x", encoding="utf8", newline="") as stream,
@@ -146,9 +154,11 @@ def main():
             }
         for future in tqdm(as_completed(futures), total=len(paths), unit="story"):
             if error := future.exception():
-                row = dict(
-                    story=futures[future].name, status="worker", error=repr(error)
-                )
+                row = {
+                    "story": futures[future].name,
+                    "status": "worker",
+                    "error": repr(error),
+                }
             else:
                 row = future.result()
             writer.writerow(row)

@@ -11,18 +11,19 @@ from deity_informant_zcode import audit
 
 
 def reports(digest):
-    strict = dict(
-        story=dict(sha256=digest),
-        assumes=[],
-        options=dict(assume=[]),
-        routines=[dict(address=123, code=[[130, 0, 1]])],
-        facts=[dict(name="z.storew"), dict(name="z.dispatch", targets=[])],
-    )
+    """Return a strict report and a conditional one with a target and an obligation."""
+    strict = {
+        "story": {"sha256": digest},
+        "assumes": [],
+        "options": {"assume": []},
+        "routines": [{"address": 123, "code": [[130, 0, 1]]}],
+        "facts": [{"name": "z.storew"}, {"name": "z.dispatch", "targets": []}],
+    }
     proposal = deepcopy(strict)
     proposal.update(
-        options=dict(basis=True),
-        needs=[dict(assumptions=["BOUNDS"], proven=False)],
-        values=[dict(numbers=[23])],
+        options={"basis": True},
+        needs=[{"assumptions": ["BOUNDS"], "proven": False}],
+        values=[{"numbers": [23]}],
     )
     proposal["facts"][0]["apart"] = [0]
     proposal["facts"][1].update(targets=[777], needs=0)
@@ -30,6 +31,7 @@ def reports(digest):
 
 
 def test_compare():
+    """Comparison keeps strict and conditional targets apart and rejects bad inputs."""
     strict, proposal = reports("abc")
     result = audit.compare("abc", strict, proposal)
     site = result["sites"][0]
@@ -44,6 +46,7 @@ def test_compare():
 
 
 def test_inventory():
+    """Reports whose operations differ, are missing or repeat are rejected."""
     strict, proposal = reports("s")
     proposal["facts"][1]["name"] = "z.set"
     with pytest.raises(ValueError, match="operation mismatch"):
@@ -57,6 +60,7 @@ def test_inventory():
 
 
 def test_pipeline(tmp_path, monkeypatch):
+    """The audit analyzes once without assumptions and once tracking dependencies."""
     story = tmp_path / "input"
     story.write_bytes(b"test")
     results = iter(reports(sha256(b"test").hexdigest()))

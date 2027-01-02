@@ -18,6 +18,7 @@ def _image(code):
 
 
 def test_branch(tmp_path, monkeypatch):
+    """A conditional return branch splits blocks and keeps typed locations."""
     path = tmp_path / "branch.z3"
     image = _image("14 01 02 10 a0 10 c1 ba")
     path.write_bytes(image)
@@ -39,6 +40,7 @@ def test_branch(tmp_path, monkeypatch):
 
 
 def test_call():
+    """A call resolves its callee, whose defaults and locals are recovered."""
     image = _image("e0 3f 0185 00 ba 00000000 01 abcd ab 01")
     program = layout_ir.convert(image)
     caller, callee = program.functions
@@ -53,6 +55,7 @@ def test_call():
 
 
 def test_inline():
+    """Inline text is decoded and kept inside the instruction's extent."""
     image = _image("b2 98e8 ba")
     program = layout_ir.convert(image)
     text, halt = program.functions[0].blocks[0].ops
@@ -63,6 +66,7 @@ def test_inline():
 
 
 def test_obsolete_status():
+    """The version 3 status opcode in a later story stays a legacy operation."""
     image = bytearray(_image("bc ba"))
     image[0] = 5
     op = layout_ir.convert(bytes(image)).functions[0].blocks[0].ops[0]

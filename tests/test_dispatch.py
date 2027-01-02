@@ -1,18 +1,22 @@
 """Dispatch proof boundaries, including mutations of memory and routine headers."""
 
 from hashlib import sha256
-import pytest
+
 from llvm_irbridge import Toolchain, ir
+import pytest
+from test_backend import compile_and_run, source
+
 from deity_informant_zcode import backend, check_dispatch
-from test_backend import source, compile_and_run
 
 
 @pytest.fixture(scope="module", name="tools")
 def toolchain():
+    """Resolve the LLVM tools once for the module."""
     return Toolchain.resolve(["mlir-opt", "clang"], major=22)
 
 
 def fixture_text(body, *, version=3, address=8192, count=2):
+    """Return p-code and image where @invoke dispatches on a key computed by body."""
     text = source(
         f"""
     func.func @target(%x:i16,%y:i16) -> i16 attributes {{z.address = {address} : i32}} {{
@@ -43,11 +47,13 @@ def fixture_text(body, *, version=3, address=8192, count=2):
 
 
 def sample(tools, body, **kwargs):
+    """Recover the dispatch fixture built around body."""
     text, image = fixture_text(body, **kwargs)
     return backend.recover(tools, ir.parse(text), image)
 
 
 def test_unknown(tools, tmp_path):
+    """An unconstrained key keeps a fallback beside the known targets."""
     program = sample(tools, "%key = arith.addi %arg,%z : i16")
     proof = program.metadata["dispatch"]
     assert proof["sites"][0]["domain"] is None
@@ -73,6 +79,7 @@ int main(void) {
     "version,key", [(3, 4096), (4, 2048), (5, 2048), (6, 2046), (7, 2046), (8, 1024)]
 )
 def test_versions(tools, version, key):
+    """A constant key resolves to its routine under each version's packing."""
     p = sample(tools, f"%key = arith.constant {key} : i16", version=version)
     dispatch = p.metadata["dispatch"]
     assert dispatch["routes"]["packed_call_0"]["targets"] == {str(key): "target"}
@@ -91,6 +98,7 @@ def test_versions(tools, version, key):
     ],
 )
 def test_unusable(tools, address, count, reason):
+    """A routine with an unusable header is rejected and left to the fallback."""
     p = sample(tools, "%key = arith.constant 4096 : i16", address=address, count=count)
     assert reason in p.metadata["dispatch"]["rejected"]["target"]
     assert "vm_dispatch_1" in p.metadata["runtime"]
@@ -107,6 +115,7 @@ def test_unusable(tools, address, count, reason):
     ],
 )
 def test_writer(tools, mutation, closed):
+    """A stored word closes the domain unless a later write or call may change it."""
     p = sample(
         tools,
         f"""
@@ -121,6 +130,7 @@ def test_writer(tools, mutation, closed):
 
 
 def test_join(tools):
+    """Selects and block arguments union their alternatives and immutable words."""
     p = sample(
         tools,
         """
@@ -136,7 +146,7 @@ def test_join(tools):
     )
     site = p.metadata["dispatch"]["sites"][0]
     assert site["domain"] == [0, 4096]
-    assert site["evidence"] == [dict(immutable=9000, word=4096)]
+    assert site["evidence"] == [{"immutable": 9000, "word": 4096}]
     assert "vm_dispatch_1" not in p.metadata["runtime"]
 
 
@@ -145,6 +155,7 @@ def test_join(tools):
     [('"z.storew"(%z,%ram,%z) : (i16,i16,i16) -> ()', [0, 4096]), ("", None)],
 )
 def test_all_paths(tools, other, expected):
+    """A load is closed only when every incoming path writes the word."""
     p = sample(
         tools,
         f"""
@@ -166,11 +177,13 @@ def test_all_paths(tools, other, expected):
 
 
 def test_live_in_stack(tools):
+    """A pop without a push in its block leaves the domain open."""
     p = sample(tools, '%key = "z.pop"() : () -> i16')
     assert p.metadata["dispatch"]["sites"][0]["domain"] is None
 
 
 def test_cycle(tools):
+    """A block argument fed by its own loop edge still resolves."""
     p = sample(
         tools,
         """
@@ -185,6 +198,7 @@ def test_cycle(tools):
 
 
 def test_check_mutations(tools):
+    """The checker accepts the emitted switch and rejects altered code or metadata."""
     text, image = fixture_text("%key = arith.addi %arg,%z : i16")
     program = backend.recover(tools, ir.parse(text), image)
 

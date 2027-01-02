@@ -18,6 +18,8 @@ FIELDS = (
 
 
 class Objects(Builder):
+    """Lower object tree, attribute and property operations for the story's version."""
+
     def __init__(self, layout):
         super().__init__(layout)
         self.small = layout["version"] == 3
@@ -25,14 +27,17 @@ class Objects(Builder):
         self.base = layout["objects"] + (62 if self.small else 126) - self.stride
 
     def entry(self, obj, offset):
+        """Return the address of a byte offset within an object's table entry."""
         return self.add(
             self.binary("muli", obj, self.stride), (self.base + offset) & 65535
         )
 
     def link(self, obj, name):
+        """Return the address of an object's parent, sibling or child field."""
         return self.entry(obj, self.flags + self.width * LINKS.index(name))
 
     def field(self, op, args):
+        """Lower an object operation, yielding zero for an invalid object number."""
         name = op.name[2:]
         obj = args[0]
         valid = self.cmp("ne", obj, 0)
@@ -63,6 +68,7 @@ class Objects(Builder):
         self.enter(end)
 
     def flag(self, op, obj, bit, end):
+        """Test, set or clear one attribute bit of an object."""
         addr = self.add(self.entry(obj, 0), self.binary("shrui", bit, 3))
         mask = self.binary("shrui", self.num(128), self.binary("andi", bit, 7))
         byte = self.read(addr)
@@ -77,6 +83,7 @@ class Objects(Builder):
         self.br(end)
 
     def move(self, obj, dest):
+        """Detach an object from its parent; given dest, make it dest's first child."""
         parent_at = self.link(obj, "parent")
         sibling_at = self.link(obj, "sibling")
         parent = self.read(parent_at, self.width)
@@ -111,16 +118,19 @@ class Objects(Builder):
             self.store(head, obj, self.width)
 
     def long_size(self, byte):
+        """Return the data size encoded in a second property size byte."""
         width = self.binary("andi", byte, 63)
         return self.select(self.cmp("eq", width, 0), self.num(64), width)
 
     def short_size(self, byte):
+        """Return the data size encoded in a single property size byte."""
         return self.add(self.binary("shrui", byte, 5 if self.small else 6), 1)
 
-    def record(self, at):
-        tag = self.read(at)
+    def record(self, addr):
+        """Return the number, data address and data size of the property at addr."""
+        tag = self.read(addr)
         number = self.binary("andi", tag, 31 if self.small else 63)
-        data = self.add(at, 1)
+        data = self.add(addr, 1)
         small = self.short_size(tag)
         if self.small:
             return number, data, small
@@ -133,6 +143,7 @@ class Objects(Builder):
         return number, data, size
 
     def lookup(self, name, args, end):
+        """Walk an object's property list to the record for key and lower the access."""
         obj, key = args[:2]
         table = self.read(self.entry(obj, self.stride - 2), 2)
         skip = self.add(self.binary("muli", self.read(table), 2), 1)
@@ -159,23 +170,28 @@ class Objects(Builder):
         elif name == "propaddr":
             self.br(end, self.select(valid, data, self.num(0)))
         else:
-            if name == "prop":
-                present, missing = self.block(), self.block()
-                self.branch(valid, present, missing)
-                self.enter(missing)
-                addr = self.add(
-                    self.binary("muli", self.wide(key), 2), self.layout["objects"] - 2
-                )
-                self.br(end, self.read(addr, 2))
-                self.enter(present)
+            self.value(name, args, valid, (data, size), end)
+
+    def value(self, name, args, valid, found, end):
+        """Read or write a located property value; an absent read yields its default."""
+        data, size = found
+        if name == "prop":
+            present, missing = self.block(), self.block()
+            self.branch(valid, present, missing)
+            self.enter(missing)
+            addr = self.add(
+                self.binary("muli", self.wide(args[1]), 2), self.layout["objects"] - 2
+            )
+            self.br(end, self.read(addr, 2))
+            self.enter(present)
+        else:
+            self.guard(valid)
+        byte, word = self.block(), self.block()
+        self.branch(self.cmp("eq", size, 1), byte, word)
+        for width, block in enumerate((byte, word), 1):
+            self.enter(block)
+            if name == "setprop":
+                self.store(data, args[2], width)
+                self.br(end)
             else:
-                self.guard(valid)
-            byte, word = self.block(), self.block()
-            self.branch(self.cmp("eq", size, 1), byte, word)
-            for width, block in enumerate((byte, word), 1):
-                self.enter(block)
-                if name == "setprop":
-                    self.store(data, args[2], width)
-                    self.br(end)
-                else:
-                    self.br(end, self.read(data, width))
+                self.br(end, self.read(data, width))

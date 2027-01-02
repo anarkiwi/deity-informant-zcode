@@ -55,6 +55,12 @@ timeout = 120
 [tool.coverage.run]
 source = ["deity_informant_zcode"]
 
+[tool.pylint.design]
+max-args = 9
+max-branches = 14
+max-locals = 22
+max-returns = 8
+
 [tool.pysayme]
 roots = ["deity_informant_zcode", "tests"]
 strict-roots = true
