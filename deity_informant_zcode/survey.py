@@ -7,12 +7,11 @@ from multiprocessing import get_context
 from pathlib import Path
 from subprocess import CalledProcessError
 
-from deity_informant_ir import structured
 from llvm_irbridge import Toolchain, execute
 from tqdm import tqdm
 
 from .backend import decode, promote, recover, render
-from .structured import convert
+from .structured import encode_graph
 
 
 def inspect(path, tools, plain, decoder, structured_dir=None):
@@ -23,8 +22,7 @@ def inspect(path, tools, plain, decoder, structured_dir=None):
         module = promote(tools, source)
         if structured_dir is not None:
             row["status"] = "structured"
-            graph = convert(module, path.read_bytes(), decoder=decoder)
-            encoded = structured.encode(graph)
+            graph, encoded = encode_graph(module, path.read_bytes(), decoder)
             row["status"] = "write"
             (structured_dir / (path.name + ".json")).write_bytes(encoded)
             row.update(

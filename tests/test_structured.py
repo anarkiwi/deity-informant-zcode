@@ -164,3 +164,9 @@ def test_survey(tmp_path):
     assert result.functions[0].blocks[0].ops[0].attrs["value"] == 7
     assert row["sha256"] == sha256(image).hexdigest()
     assert row["routines"] == 1
+
+
+def test_structured_requires_extra(monkeypatch):
+    monkeypatch.setattr(structured, "di", None)
+    with pytest.raises(RuntimeError, match=r"deity-informant-zcode\[structured\]"):
+        structured.convert(None)

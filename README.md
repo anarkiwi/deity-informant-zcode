@@ -5,7 +5,7 @@ Recover standard MLIR from Z-machine versions 3–8 using dezorkify, llvm-irbrid
 Requires Linux, Python 3.12+, LLVM/MLIR 22, `irbridge-read`, `dezorkify` and its matching Z dialect plugin. See [setup and output contracts](docs/backend.md).
 
 ```sh
-python -m pip install .
+python -m pip install '.[structured]'
 deity-informant-zcode story.z5 out/story --z /path/to/z.so --c --snapshot
 mlir-opt-22 out/story/program.mlir -o /dev/null
 deity-informant-zcode story.z5 out/ssa --z /path/to/z.so --structured-only

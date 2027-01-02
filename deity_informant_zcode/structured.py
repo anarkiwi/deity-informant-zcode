@@ -5,11 +5,22 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from deity_informant_ir import structured as di
 from llvm_irbridge import execute
 
 from .lowering import PRINTS, STOPS
 from .provider import story_image
+
+try:
+    from deity_informant_ir import structured as di
+except ImportError:
+    di = None
+
+
+def encode_graph(module, image, decoder):
+    """Return the graph and its serialized form for export."""
+    graph = convert(module, image, decoder=decoder)
+    return graph, di.encode(graph)
+
 
 _COMPARE = "eq ne slt sle sgt sge ult ule ugt uge".split()
 _NAMES = {
@@ -155,6 +166,8 @@ def _function(fn, data, strings):
 
 def convert(module, image=None, *, decoder="dezorkify"):
     """Capture an immutable graph before target-specific runtime or memory lowering."""
+    if di is None:
+        raise RuntimeError("DI word SSA requires deity-informant-zcode[structured]")
     story = story_image(module, image)
     data = story.data
     layout = story.layout

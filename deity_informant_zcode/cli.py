@@ -5,11 +5,10 @@ import json
 from pathlib import Path
 
 import deity_informant_ir as di
-from deity_informant_ir import structured as graph
 from llvm_irbridge import Toolchain
 from tqdm import tqdm
 
-from .structured import convert
+from .structured import encode_graph
 from .backend import decode, promote, recover, render
 from .provider import story_snapshot
 
@@ -36,7 +35,7 @@ def export(
     if snapshot:
         data = di.encode(story_snapshot(module, image))
     if structured or structured_only:
-        wire = graph.encode(convert(module, image, decoder=decoder))
+        _, wire = encode_graph(module, image, decoder)
         output.mkdir(parents=True, exist_ok=True)
         (output / "structured.json").write_bytes(wire)
         if structured_only:
